@@ -151,7 +151,7 @@ export const api = {
   theme: (id: string) => request<Theme>(`/api/themes/${id}`),
   createTheme: (body: Partial<Theme> & { presetArchetype?: Theme['archetype']; fresh?: boolean }) =>
     request<Theme>('/api/themes', { method: 'POST', body: JSON.stringify(body) }),
-  updateTheme: (id: string, body: Partial<Theme>) =>
+  updateTheme: (id: string, body: Partial<Theme> & { patchGraphics?: Theme['graphics'] }) =>
     request<Theme>(`/api/themes/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteTheme: (id: string) => request<{ deleted: true }>(`/api/themes/${id}`, { method: 'DELETE' }),
   duplicateTheme: (id: string, name?: string) =>

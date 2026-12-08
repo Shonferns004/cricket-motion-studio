@@ -299,6 +299,16 @@ export function StudioPage() {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
+  const savedGraphicsRef = useRef<Record<string, string>>({});
+  const selfSaveStamp = useRef<string | null>(null);
+  const savingRef = useRef(false);
+  const pendingSaveRef = useRef(false);
+
+  const rememberBaseline = (next: Theme | null) => {
+    savedGraphicsRef.current = next
+      ? Object.fromEntries(next.graphics.map((g) => [g.key, JSON.stringify(g)]))
+      : {};
+  };
 
   useEffect(() => {
     if (!data) return;
@@ -309,28 +319,34 @@ export function StudioPage() {
     if (!theme || theme.id !== target.id) {
       loadTheme(target, requested ?? undefined);
     }
+    rememberBaseline(target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, themeId]);
 
   useEffect(() => {
-    const off = onRealtime('theme:update', (incoming: Theme) => {
-      if (!incoming?.id) return;
+    const off = onRealtime('theme:update', (incoming: Theme & { actor?: { id?: string } }) => {
+      if (!incoming?.id || !Array.isArray(incoming.graphics)) return;
+      const { actor: _actor, ...incomingTheme } = incoming;
       const state = useEditor.getState();
       if (!state.theme || state.theme.id !== incoming.id) return;
+      // Our own save already updated the local document; don't reload it and
+      // reset the playhead just because the server echoed the change back.
+      if (incoming.actor?.id && incoming.actor.id === profile?.id) return;
+      if (incoming.updatedAt && selfSaveStamp.current === incoming.updatedAt) return;
       if (incoming.updatedAt && state.savedAt && incoming.updatedAt <= state.savedAt) return;
       if (state.dirty) {
-        setRemoteTheme(incoming);
+        setRemoteTheme(incomingTheme);
         return;
       }
-      useEditor.getState().loadTheme(incoming, state.activeGraphicKey);
+      useEditor.getState().applyRemoteTheme(incomingTheme);
+      rememberBaseline(incomingTheme);
       setRemoteTheme(null);
       qc.setQueryData<BootstrapData>(['bootstrap'], (old) =>
-        old ? { ...old, themes: old.themes.map((t) => (t.id === incoming.id ? incoming : t)) } : old,
+        old ? { ...old, themes: old.themes.map((t) => (t.id === incoming.id ? incomingTheme : t)) } : old,
       );
-      toast('Theme updated', 'A teammate saved changes. The canvas is current.', 'default');
     });
     return off;
-  }, [qc]);
+  }, [qc, profile?.id]);
 
   useEffect(() => {
     if (!theme?.id || !profile?.id) {
@@ -366,27 +382,49 @@ export function StudioPage() {
   const saveNow = async (silent = false) => {
     const current = useEditor.getState().theme;
     if (!current) return;
+    if (savingRef.current) {
+      pendingSaveRef.current = true;
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
+    const snapshot = JSON.stringify(current);
     try {
-      const saved = await api.updateTheme(current.id, current);
-      markSaved(saved.updatedAt);
-      qc.setQueryData<BootstrapData>(['bootstrap'], (old) =>
-        old ? { ...old, themes: old.themes.map((t) => (t.id === saved.id ? { ...saved, graphics: current.graphics } : t)) } : old,
-      );
-      if (!silent) toast('Project saved', `${current.graphics.length} graphics · v${current.version}`);
+      const patchGraphics = current.graphics.filter((g) => savedGraphicsRef.current[g.key] !== JSON.stringify(g));
+      const { graphics, ...meta } = current;
+      const saved = await api.updateTheme(current.id, {
+        ...meta,
+        ...(patchGraphics.length ? { patchGraphics } : {}),
+      });
+      selfSaveStamp.current = saved.updatedAt;
+      const after = useEditor.getState().theme;
+      if (after && JSON.stringify(after) === snapshot) {
+        useEditor.getState().applyRemoteTheme(saved);
+        rememberBaseline(saved);
+        markSaved(saved.updatedAt);
+        qc.setQueryData<BootstrapData>(['bootstrap'], (old) =>
+          old ? { ...old, themes: old.themes.map((t) => (t.id === saved.id ? saved : t)) } : old,
+        );
+        if (!silent) toast('Project saved', `${saved.graphics.length} graphics · v${saved.version}`);
+      }
     } catch (err) {
       toast('Save failed', err instanceof Error ? err.message : 'Could not reach the studio API.', 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
+      if (pendingSaveRef.current) {
+        pendingSaveRef.current = false;
+        void saveNow(true);
+      }
     }
   };
 
   const loadRemoteChanges = () => {
     if (!remoteTheme) return;
-    const key = useEditor.getState().activeGraphicKey;
-    useEditor.getState().loadTheme(remoteTheme, key);
+    useEditor.getState().applyRemoteTheme(remoteTheme);
+    rememberBaseline(remoteTheme);
     setRemoteTheme(null);
-    toast('Teammate changes loaded', 'The canvas now matches their save.', 'ok');
+    toast('Teammate changes loaded', 'Other graphics updated; your playhead stayed put.', 'ok');
   };
 
   useEffect(() => {

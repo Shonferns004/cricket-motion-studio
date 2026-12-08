@@ -304,13 +304,30 @@ app.patch('/api/themes/:id', (req, res) => {
   if (!user || !canEdit(existing.id, user)) {
     return fail(res, 403, 'READ_ONLY', 'You have view-only access to this theme.');
   }
+  const body = req.body as Partial<Theme> & { patchGraphics?: Theme['graphics'] };
   const result = mutate((db) => {
     const idx = db.themes.findIndex((t) => t.id === req.params.id);
     if (idx < 0) return null;
+    const stored = db.themes[idx];
+    let graphics = stored.graphics;
+    if (body.patchGraphics?.length) {
+      // Collaborative saves send only the graphics this editor touched. Merge
+      // them by key so two people editing different graphics never overwrite
+      // each other's work.
+      const patched = new Map(body.patchGraphics.map((graphic) => [graphic.key, graphic]));
+      graphics = stored.graphics.map((graphic) => patched.get(graphic.key) ?? graphic);
+      body.patchGraphics.forEach((graphic) => {
+        if (!stored.graphics.some((item) => item.key === graphic.key)) graphics.push(graphic);
+      });
+    } else if (body.graphics) {
+      graphics = body.graphics;
+    }
+    const { patchGraphics: _patchGraphics, ...rest } = body;
     const merged: Theme = withBuiltIns({
-      ...db.themes[idx],
-      ...(req.body as Partial<Theme>),
-      id: db.themes[idx].id,
+      ...stored,
+      ...rest,
+      graphics,
+      id: stored.id,
       updatedAt: new Date().toISOString(),
     });
     db.themes[idx] = merged;

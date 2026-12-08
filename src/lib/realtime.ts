@@ -163,7 +163,7 @@ class RealtimeBus {
    * Supabase publishes a compact `{ id, updatedAt }` invalidation instead of a
    * multi-megabyte theme document, so outputs fetch the current document.
    */
-  private async refreshTheme(payload: { id?: string; themeId?: string; updatedAt?: string } | null): Promise<void> {
+  private async refreshTheme(payload: { id?: string; themeId?: string; updatedAt?: string; actor?: { id?: string; name?: string } } | null): Promise<void> {
     if (!payload) return;
     if (Array.isArray((payload as unknown as Theme).graphics)) {
       this.receive('theme:update', payload);
@@ -174,7 +174,7 @@ class RealtimeBus {
     this.inflightThemes.add(id);
     try {
       const theme = getAccessToken() ? await api.theme(id) : await api.outputTheme(id);
-      this.receive('theme:update', theme);
+      this.receive('theme:update', payload.actor ? { ...theme, actor: payload.actor } : theme);
     } catch {
       /* theme deleted or API unreachable; next update will retry */
     } finally {

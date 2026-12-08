@@ -293,6 +293,8 @@ export function buildMatchView(match: MatchState): MatchView {
   const required = target ? Math.max(0, target - current.runs) : undefined;
   const rr = current.balls ? (current.runs / (current.balls / 6)) : 0;
   const rrr = required != null && ballsRemaining > 0 ? (required / (ballsRemaining / 6)) : 0;
+  const oversLimit = /odi|50/i.test(match.format) ? 50 : /t10/i.test(match.format) ? 10 : 20;
+  const projected = current.balls ? Math.round(rr * oversLimit) : 0;
   const striker = current.batters.find((b) => b.onStrike) ?? current.batters[0];
   const nonStriker = current.batters.find((b) => !b.onStrike) ?? current.batters[1];
   const strikerP = playerById(match, striker?.playerId);
@@ -386,6 +388,7 @@ export function buildMatchView(match: MatchState): MatchView {
         : `${firstTeam.shortName} set the total`,
       rr: rr.toFixed(2),
       rrr: rrr ? rrr.toFixed(2) : '—',
+      projected,
       innings: current.number,
       inningsLabel: current.number === 1 ? '1st innings' : '2nd innings',
       powerplay: match.powerplay ?? '—',

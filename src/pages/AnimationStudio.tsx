@@ -267,6 +267,7 @@ export function AnimationPage() {
   const [saving, setSaving] = useState(false);
   const [leftTab, setLeftTab] = useState<'layers' | 'presets'>('layers');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedGraphicsRef = useRef<Record<string, string>>({});
 
   useEffect(() => {
     if (!data) return;
@@ -274,7 +275,10 @@ export function AnimationPage() {
     if (!target) return;
     rememberTheme(target.id);
     const requested = params.get('graphic');
-    if (!theme || theme.id !== target.id) loadTheme(target, requested ?? undefined);
+    if (!theme || theme.id !== target.id) {
+      loadTheme(target, requested ?? undefined);
+    }
+    savedGraphicsRef.current = Object.fromEntries(target.graphics.map((g) => [g.key, JSON.stringify(g)]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, themeId]);
 
@@ -295,13 +299,23 @@ export function AnimationPage() {
     const current = useEditor.getState().theme;
     if (!current) return;
     setSaving(true);
+    const snapshot = JSON.stringify(current);
     try {
-      const saved = await api.updateTheme(current.id, current);
-      markSaved(saved.updatedAt);
-      qc.setQueryData<BootstrapData>(['bootstrap'], (old) =>
-        old ? { ...old, themes: old.themes.map((t) => (t.id === saved.id ? { ...saved, graphics: current.graphics } : t)) } : old,
-      );
-      if (!silent) toast('Motion saved', `${current.name} · ${current.graphics.reduce((n, g) => n + g.animations.length, 0)} tracks`, 'ok');
+      const patchGraphics = current.graphics.filter((g) => savedGraphicsRef.current[g.key] !== JSON.stringify(g));
+      const { graphics, ...meta } = current;
+      const saved = await api.updateTheme(current.id, {
+        ...meta,
+        ...(patchGraphics.length ? { patchGraphics } : {}),
+      });
+      const after = useEditor.getState().theme;
+      if (after && JSON.stringify(after) === snapshot) {
+        markSaved(saved.updatedAt);
+        savedGraphicsRef.current = Object.fromEntries(saved.graphics.map((g) => [g.key, JSON.stringify(g)]));
+        qc.setQueryData<BootstrapData>(['bootstrap'], (old) =>
+          old ? { ...old, themes: old.themes.map((t) => (t.id === saved.id ? saved : t)) } : old,
+        );
+        if (!silent) toast('Motion saved', `${current.name} · ${current.graphics.reduce((n, g) => n + g.animations.length, 0)} tracks`, 'ok');
+      }
     } catch (err) {
       toast('Save failed', err instanceof Error ? err.message : 'Unknown error', 'error');
     } finally {

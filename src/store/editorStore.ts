@@ -42,6 +42,7 @@ export interface EditorState {
   expandedTracks: boolean;
 
   loadTheme: (theme: Theme, graphicKey?: string) => void;
+  applyRemoteTheme: (theme: Theme) => void;
   setActiveGraphic: (key: string) => void;
   setThemeMeta: (patch: Partial<Theme>) => void;
   setFonts: (patch: Partial<ThemeFonts>) => void;
@@ -269,6 +270,23 @@ export const useEditor = create<EditorState>((set, get) => {
         selectedKeyframe: null,
         playhead: graphic ? Math.max(0, graphicDuration(graphic) - 0.6) : 0,
         playing: false,
+      });
+    },
+
+    applyRemoteTheme: (incoming) => {
+      const state = get();
+      if (!state.theme || state.theme.id !== incoming.id) return;
+      const active = incoming.graphics.find((g) => g.key === state.activeGraphicKey) ?? incoming.graphics[0];
+      set({
+        theme: structuredClone(incoming),
+        activeGraphicKey: active?.key ?? state.activeGraphicKey,
+        selectedIds: state.selectedIds.filter((id) => active?.elements.some((el) => el.id === id)),
+        selectedKeyframe: null,
+        playhead: active ? Math.min(state.playhead, graphicDuration(active)) : state.playhead,
+        savedAt: incoming.updatedAt,
+        dirty: false,
+        past: [],
+        future: [],
       });
     },
 

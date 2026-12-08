@@ -1,5 +1,5 @@
 import type { SceneElement, Theme } from './types';
-import { beginGraphic, circle, ellipse, group, image, linear, line, path, polygon, rect, rgba, solid, text, triangle } from './scene';
+import { base, beginGraphic, circle, ellipse, group, image, linear, line, path, polygon, rect, rgba, solid, text, triangle } from './scene';
 import { crestById, portraitDataUrl } from './assets';
 
 export interface BlockDefinition {
@@ -36,60 +36,67 @@ function scoreBug(theme: Theme): SceneElement {
 function scorebar(theme: Theme): SceneElement {
   fresh();
   const p = theme.palette;
-  return group('Scorebar component', 0, 760, 1920, 300, [    rect('Scorebar panel', 0, 0, 1920, 300, linear(90, [rgba(p.bg, 0.97), 0], [rgba(p.bgAlt, 0.98), 1]), {
+  const label = {
+    family: theme.fonts.body, size: 13, weight: 700, color: '#3D4245', letterSpacing: 1.2,
+  } as const;
+  const figure = {
+    family: theme.fonts.numeric, size: 20, weight: 700, color: '#1B1E20',
+  } as const;
+  const name = {
+    family: theme.fonts.display, size: 20, weight: 700, color: '#1B1E20', letterSpacing: 0.4,
+    style: { textTransform: 'uppercase' as const },
+  };
+  const chips: SceneElement = {
+    ...base('this-over', 'This over chips', 1638, 111, 272, 36),
+    over: {
+      max: 6,
+      size: 30,
+      gap: 6,
+      align: 'right',
+      showLabel: false,
+      boundaryColor: '#F0A93C',
+      wicketColor: '#C4544F',
+      extraColor: '#E8A317',
+      chipColor: '#C6CACC',
+      chipInk: '#1B1E20',
+    },
+  };
+  return group('Scorebar component', 0, 930, 1920, 150, [
+    rect('Scorebar panel', 0, 0, 1920, 150, linear(180, ['#FAFBFB', 0], ['#E2E5E6', 1]), {
       role: 'panel',
     }),
-    rect('Scorebar top accent', 0, 0, 1920, 5, solid(p.accent), { role: 'accent' }),
-    rect('Home team tint', 0, 5, 770, 295, linear(90, [rgba('{home.color}', 0.2), 0], [rgba(p.bg, 0), 1]), {
-      role: 'team',
+    rect('Scorebar lower band', 0, 108, 1920, 42, solid('#DDE1E2'), { role: 'panel' }),
+    rect('Scorebar split line', 0, 107, 1920, 1, solid('#C4C8CA'), { role: 'accent' }),
+    rect('Batting team block', 0, 0, 470, 108, solid('{batting.color}'), { role: 'team' }),
+    text('Batting team name', 24, 28, 420, 54, '{batting.short}', {
+      family: theme.fonts.display, size: 40, weight: 700, color: '#ffffff', letterSpacing: 0.6,
+      style: { textTransform: 'uppercase' },
     }),
-    rect('Away team tint', 1150, 5, 770, 295, linear(270, [rgba('{away.color}', 0.2), 0], [rgba(p.bg, 0), 1]), {
-      role: 'team',
+    text('Batting score', 490, 24, 190, 60, '{batting.score}', {
+      family: theme.fonts.numeric, size: 56, weight: 700, color: '#16181A', letterSpacing: -1,
     }),
-    image('Home crest', 54, 36, 148, 148, '{home.logo}', { role: 'team' }),
-    text('Home short name', 224, 20, 420, 56, '{home.short}', {
-      family: theme.fonts.display, size: 50, weight: 600, color: p.ink, letterSpacing: 1,
+    text('Batting overs', 678, 42, 180, 28, '({batting.overs} Ov)', {
+      family: theme.fonts.body, size: 22, weight: 600, color: '#2B2F31',
     }),
-    text('Home score', 218, 74, 440, 132, '{home.score}', {
-      family: theme.fonts.numeric, size: 118, weight: 700, color: p.ink, letterSpacing: -2,
+    rect('Split A', 820, 14, 1, 80, solid('#BFC4C6'), { role: 'accent' }),
+    text('Batter one name', 844, 42, 190, 26, '{batter.name}', name),
+    text('Batter one figures', 1036, 42, 88, 26, '{batter.runs} ({batter.balls})*', { ...figure, align: 'right' }),
+    rect('Split B', 1142, 14, 1, 80, solid('#BFC4C6'), { role: 'accent' }),
+    text('Batter two name', 1166, 42, 190, 26, '{nonStriker.name}', name),
+    text('Batter two figures', 1358, 42, 80, 26, '{nonStriker.runs} ({nonStriker.balls})', { ...figure, align: 'right' }),
+    rect('Split C', 1450, 14, 1, 80, solid('#BFC4C6'), { role: 'accent' }),
+    text('Bowler name', 1474, 42, 196, 26, '{bowler.name}', name),
+    text('Bowler figures', 1676, 42, 92, 26, '{bowler.wickets} - {bowler.runs}', figure),
+    text('Run rate label', 20, 124, 190, 20, 'CURRENT RUN RATE', label),
+    text('Run rate value', 216, 118, 90, 26, '{match.rr}', {
+      family: theme.fonts.numeric, size: 19, weight: 700, color: '#141618',
     }),
-    text('Home overs', 224, 208, 360, 28, 'OVERS {home.overs}  ·  RR {home.rr}', {
-      family: theme.fonts.body, size: 17, weight: 500, color: p.muted, letterSpacing: 1.2,
+    text('Projected label', 342, 124, 180, 20, 'PROJECTED SCORE', label),
+    text('Projected value', 528, 118, 90, 26, '{match.projected}', {
+      family: theme.fonts.numeric, size: 19, weight: 700, color: '#141618',
     }),
-    image('Away crest', 1718, 36, 148, 148, '{away.logo}', { role: 'team' }),
-    text('Away short name', 1276, 20, 420, 56, '{away.short}', {
-      family: theme.fonts.display, size: 50, weight: 600, color: p.ink, letterSpacing: 1, align: 'right',
-    }),
-    text('Away score', 1262, 74, 440, 132, '{away.score}', {
-      family: theme.fonts.numeric, size: 118, weight: 700, color: p.ink, letterSpacing: -2, align: 'right',
-    }),
-    text('Away overs', 1336, 208, 360, 28, 'OVERS {away.overs}  ·  RR {away.rr}', {
-      family: theme.fonts.body, size: 17, weight: 500, color: p.muted, letterSpacing: 1.2, align: 'right',
-    }),
-    rect('Equation block', 782, 0, 356, 300, solid(rgba(p.bg, 0.96)), {
-      role: 'accent',
-      style: {
-        strokes: [
-          { id: 'scorebar-centre-left', color: rgba(p.line, 0.8), width: 1 },
-          { id: 'scorebar-centre-right', color: rgba(p.line, 0.8), width: 1 },
-        ],
-      },
-    }),
-    text('Format kicker', 800, 18, 320, 20, '{match.format}', {
-      family: theme.fonts.body, size: 10, weight: 700, color: p.accent, letterSpacing: 1.8, align: 'center',
-    }),
-    text('Equation', 800, 46, 320, 96, '{match.equation}', {
-      family: theme.fonts.display, size: 28, weight: 600, color: p.ink, align: 'center', lineHeight: 1,
-    }),
-    text('Required runs', 800, 148, 320, 70, '{match.required}', {
-      family: theme.fonts.numeric, size: 58, weight: 700, color: p.accent, align: 'center',
-    }),
-    text('Balls remaining', 800, 220, 320, 20, 'RUNS FROM {match.ballsRemaining} BALLS', {
-      family: theme.fonts.body, size: 10, weight: 600, color: p.muted, letterSpacing: 1.4, align: 'center',
-    }),
-    text('Scorebar footer', 40, 272, 1840, 20, 'TARGET {match.target}   ·   PARTNERSHIP {partnership.runs} ({partnership.balls})   ·   REQUIRED RATE {match.rrr}   ·   POWERPLAY {match.powerplay}', {
-      family: theme.fonts.body, size: 11, weight: 600, color: p.accent, letterSpacing: 1.8, align: 'center',
-    }),
+    text('Over label', 1592, 124, 42, 20, 'OV.', label),
+    chips,
   ], { role: 'scorebar' });
 }
 
