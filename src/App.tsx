@@ -11,13 +11,10 @@ const DashboardPage = lazy(() => import('@/pages/Dashboard').then((m) => ({ defa
 const ThemesPage = lazy(() => import('@/pages/Themes').then((m) => ({ default: m.ThemesPage })));
 const StudioPage = lazy(() => import('@/pages/Studio').then((m) => ({ default: m.StudioPage })));
 const AnimationPage = lazy(() => import('@/pages/AnimationStudio').then((m) => ({ default: m.AnimationPage })));
-const MarketplacePage = lazy(() => import('@/pages/Marketplace').then((m) => ({ default: m.MarketplacePage })));
 const MatchControlPage = lazy(() => import('@/pages/MatchControl').then((m) => ({ default: m.MatchControlPage })));
 const PackagesPage = lazy(() => import('@/pages/Packages').then((m) => ({ default: m.PackagesPage })));
 const AssetsPage = lazy(() => import('@/pages/Assets').then((m) => ({ default: m.AssetsPage })));
-const ImageToThemePage = lazy(() => import('@/pages/ImageToTheme').then((m) => ({ default: m.ImageToThemePage })));
 const LeaderboardPage = lazy(() => import('@/pages/Leaderboard').then((m) => ({ default: m.LeaderboardPage })));
-const DiscoverPage = lazy(() => import('@/pages/Discover').then((m) => ({ default: m.DiscoverPage })));
 const SettingsPage = lazy(() => import('@/pages/Settings').then((m) => ({ default: m.SettingsPage })));
 const NotFoundPage = lazy(() => import('@/pages/NotFound').then((m) => ({ default: m.NotFoundPage })));
 
@@ -54,16 +51,13 @@ export default function App() {
             <Route element={<AppShell />}>
               <Route index element={<DashboardPage />} />
               <Route path="themes" element={<ThemesPage />} />
-              <Route path="marketplace" element={<MarketplacePage />} />
               <Route path="studio" element={<StudioPage />} />
               <Route path="studio/:themeId" element={<StudioPage />} />
               <Route path="animation" element={<AnimationPage />} />
               <Route path="animation/:themeId" element={<AnimationPage />} />
               <Route path="match" element={<MatchControlPage />} />
               <Route path="packages" element={<PackagesPage />} />
-              <Route path="generate" element={<ImageToThemePage />} />
               <Route path="leaderboard" element={<LeaderboardPage />} />
-              <Route path="discover" element={<DiscoverPage />} />
               <Route path="assets" element={<AssetsPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="*" element={<NotFoundPage />} />

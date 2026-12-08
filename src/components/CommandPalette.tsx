@@ -11,13 +11,10 @@ import {
   PenTool,
   Plus,
   RadioTower,
-  ScanLine,
   Search,
   Settings,
-  Store,
   Images,
   Trophy,
-  Compass,
 } from 'lucide-react';
 import { useBootstrap, lastThemeId } from '@/hooks/useStudio';
 import { cn } from '@/lib/utils';
@@ -26,11 +23,8 @@ import { Kbd } from '@/components/ui';
 const pages = [
   { label: 'Dashboard', path: '/', icon: LayoutDashboard },
   { label: 'Leaderboards', path: '/leaderboard', icon: Trophy },
-  { label: 'Discover templates', path: '/discover', icon: Compass },
   { label: 'My Themes', path: '/themes', icon: Layers },
-  { label: 'Theme Marketplace', path: '/marketplace', icon: Store },
   { label: 'Design Studio', path: '/studio', icon: PenTool },
-  { label: 'Image to Theme Generator', path: '/generate', icon: ScanLine },
   { label: 'Animation Studio', path: '/animation', icon: Clapperboard },
   { label: 'Match Control', path: '/match', icon: RadioTower },
   { label: 'Package Manager', path: '/packages', icon: Package },
@@ -51,8 +45,6 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     const theme = lastThemeId() ?? data?.themes[0]?.id;
     const actions = [
       { id: 'new-theme', label: 'Create a new theme', kind: 'Action', path: '/themes?create=1', icon: Plus },
-      { id: 'discover-templates', label: 'Discover BCCI-inspired collections and templates', kind: 'Action', path: '/discover', icon: Compass },
-      { id: 'generate-theme', label: 'Generate a theme from reference images', kind: 'Action', path: '/generate', icon: ScanLine },
       { id: 'open-studio', label: 'Open Design Studio', kind: 'Action', path: theme ? `/studio/${theme}` : '/studio', icon: PenTool },
       { id: 'open-output', label: 'Open live output', kind: 'Action', path: theme ? `/output/${theme}` : '/output', icon: RadioTower },
       { id: 'packages', label: 'Export a package', kind: 'Action', path: '/packages', icon: Package },

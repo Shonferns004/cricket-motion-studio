@@ -691,7 +691,7 @@ export async function buildThemePackage(theme: Theme, match: MatchState): Promis
 
   const cover = coverSvg(theme, view);
   zip.file('preview/cover.svg', cover);
-  zip.file('preview/README.md', 'Replace cover.svg or add production screenshots here. Marketplace uploads accept PNG/WebP/JPG previews.\n');
+  zip.file('preview/README.md', 'Replace cover.svg or add production screenshots here. Preview uploads accept PNG/WebP/JPG.\n');
 
   zip.file('renderer/index.html', `<!doctype html>
 <html lang="en">

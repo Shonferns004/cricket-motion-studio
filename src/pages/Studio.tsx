@@ -18,7 +18,6 @@ import {
   Redo2,
   Save,
   Scan,
-  ScanLine,
   Undo2,
   X,
   ZoomIn,
@@ -368,7 +367,6 @@ export function StudioPage() {
             {playing ? <Pause className="h-3.5 w-3.5 text-live" /> : <Play className="h-3.5 w-3.5" />}
           </IconButton>
           <div className="mx-1 hidden h-4 w-px bg-ink-700 min-[1120px]:block" />
-          <Button size="sm" variant="outline" icon={<ScanLine className="h-3.5 w-3.5" />} onClick={() => navigate('/generate')} className="hidden lg:inline-flex" title="Reconstruct another theme from reference images">Reference</Button>
           <Button size="sm" variant="secondary" icon={<Save className="h-3.5 w-3.5" />} onClick={() => void saveNow()} loading={saving} className="hidden sm:inline-flex">Save</Button>
           <Button size="sm" variant="outline" icon={<Eye className="h-3.5 w-3.5" />} onClick={() => setPreview(true)}>Preview</Button>
           <Button size="sm" variant="primary" icon={<ExternalLink className="h-3.5 w-3.5" />} onClick={() => navigate(`/packages?theme=${theme.id}`)}>Package</Button>

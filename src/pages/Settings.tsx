@@ -111,7 +111,7 @@ export function SettingsPage() {
       await api.reset();
       await invalidate();
       setResetOpen(false);
-      toast('Demo data reset', 'Themes, matches and marketplace seeded again.', 'ok');
+      toast('Demo data reset', 'Themes, matches and demo data seeded again.', 'ok');
     } catch (err) {
       toast('Reset failed', err instanceof Error ? err.message : 'Unknown error', 'error');
     }
@@ -135,7 +135,7 @@ export function SettingsPage() {
           <section className="rounded-[8px] border border-ink-700 bg-ink-850">
             <div className="border-b border-ink-700 px-3 py-2">
               <h2 className="text-[12px] font-semibold text-paper">Workspace</h2>
-              <p className="text-[9.5px] text-muted">How this studio identifies itself in packages and the marketplace.</p>
+              <p className="text-[9.5px] text-muted">How this studio identifies itself in exported packages.</p>
             </div>
             <div className="grid gap-2.5 p-3 sm:grid-cols-2">
               <Field label="Workspace name"><Input value={String(settings.workspaceName ?? '')} onChange={(e) => set('workspaceName', e.target.value)} /></Field>

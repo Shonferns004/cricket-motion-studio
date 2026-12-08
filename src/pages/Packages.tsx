@@ -205,7 +205,6 @@ export function PackagesPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button size="md" variant="outline" icon={<Upload className="h-3.5 w-3.5" />} onClick={() => setImportOpen(true)}>Import ZIP</Button>
-          <Button size="md" variant="outline" icon={<ExternalLink className="h-3.5 w-3.5" />} onClick={() => navigate('/marketplace')}>Marketplace</Button>
           <Button size="md" variant="primary" icon={<Download className="h-4 w-4" />} onClick={() => void doExport()} loading={exporting} disabled={!theme}>Export package</Button>
         </div>
       </div>
@@ -404,15 +403,6 @@ export function PackagesPage() {
               </div>
               <pre className="max-h-[260px] overflow-auto p-3 font-mono text-[8.5px] leading-relaxed text-muted">{JSON.stringify(manifest, null, 2)}</pre>
             </section>
-
-            <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-ink-700 bg-ink-850 p-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-[10.5px] font-medium text-paper">Publish this package</p>
-                <p className="text-[9px] text-muted">List a validated theme on the marketplace. Payment integration is a documented boundary.</p>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => navigate('/marketplace')}>Creator studio</Button>
-              <Button size="sm" variant="primary" icon={<Package className="h-3.5 w-3.5" />} onClick={() => navigate(`/marketplace?theme=${theme.id}`)}>Publish listing</Button>
-            </div>
           </div>
         )}
       </div>

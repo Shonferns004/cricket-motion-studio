@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, Layers, Plus, ScanLine, Search, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, Layers, Plus, Search, Sparkles, Trash2, Upload } from 'lucide-react';
 import type { Theme } from '@/domain/types';
 import { useBootstrap, useInvalidateAll } from '@/hooks/useStudio';
 import { defaultMatchForTheme } from '@/domain/match';
@@ -123,7 +123,6 @@ export function ThemesPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="md" icon={<Upload className="h-3.5 w-3.5" />} onClick={() => navigate('/packages?import=1')}>Import package</Button>
-          <Button variant="outline" size="md" icon={<ScanLine className="h-3.5 w-3.5" />} onClick={() => navigate('/generate')}>From image</Button>
           <Button variant="primary" size="md" icon={<Plus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>New theme</Button>
         </div>
       </div>
@@ -251,20 +250,6 @@ export function ThemesPage() {
             </button>
           </div>
           <Field label="Description" hint="optional"><Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What is this identity for? Venue, league, tone…" /></Field>
-          <button
-            onClick={() => {
-              setCreateOpen(false);
-              navigate('/generate');
-            }}
-            className="flex w-full items-center gap-2.5 rounded-[6px] border border-select/30 bg-select/5 p-2.5 text-left transition-colors hover:border-select/55 hover:bg-select/10"
-          >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-select/25 bg-ink-850 text-select"><ScanLine className="h-4 w-4" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[11px] font-medium text-paper">Or reconstruct from reference images</span>
-              <span className="block text-[9px] leading-snug text-muted">Upload scoreboard or broadcast screenshots. Build an editable 19-graphic theme and validated package.</span>
-            </span>
-            <span className="text-[9px] font-medium uppercase tracking-[0.06em] text-select">Open</span>
-          </button>
           <div className="rounded-[4px] border border-ink-700 bg-ink-850 p-2 text-[9.5px] leading-relaxed text-muted">
             The new theme is scaffolded with a main scoreboard, compact scoreboard, batting and bowling summaries, player/team intros, comparison, XI, points table, toss, result, match info and six event graphics. Everything is editable.
           </div>
@@ -275,7 +260,7 @@ export function ThemesPage() {
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         title="Delete theme"
-        description={deleteTarget ? `${deleteTarget.name} will be removed from this workspace. Marketplace listings are kept but will no longer resolve to a theme.` : ''}
+        description={deleteTarget ? `${deleteTarget.name} will be removed from this workspace along with its graphics and motion tracks.` : ''}
         footer={
           <>
             <Button variant="ghost" onClick={() => setDeleteTarget(null)}>Cancel</Button>

@@ -33,6 +33,50 @@ Local data is stored in `server/data/studio.json` (gitignored) unless Supabase i
 
 Optional vision review: copy `.env.example` to `.env` and set either a free local **Ollama** model or a **Gemini** free-tier key. Nothing is required for the deterministic local analyser.
 
+## Deploy on Render
+
+The API and the built SPA ship as **one** Render Web Service. Express serves `dist/` and `/api` from the same origin, so there is no separate static site or CORS proxy to configure. `render.yaml` is included.
+
+### Blueprint (recommended)
+
+1. Push this repository to GitHub.
+2. Render Dashboard → **New → Blueprint** → select the repo. Render reads `render.yaml`.
+3. When prompted, paste the Supabase keys:
+   - `SUPABASE_URL` — `https://<project-ref>.supabase.co`
+   - `SUPABASE_PUBLISHABLE_KEY` — the public `sb_publishable_…` key
+   - `SUPABASE_SECRET_KEY` — the `sb_secret_…` key (server only)
+4. Click **Apply**. Render runs:
+   - Build: `npm ci --include=dev && npm run build`
+   - Start: `npm start` (`tsx server/index.ts`, serving `dist/` + API)
+   - Health check: `/api/health`
+
+`render.yaml` requests a **Starter** instance with a 1 GB disk mounted at `/var/data` (`STUDIO_DATA_DIR`). That disk holds the JSON mirror, not the primary data — Supabase is the source of truth. On the **Free** plan there is no persistent disk and the service sleeps after inactivity, so use Starter for live output.
+
+### Manual Web Service
+
+| Setting | Value |
+|---|---|
+| Environment | Node |
+| Build command | `npm ci --include=dev && npm run build` |
+| Start command | `npm start` |
+| Health check path | `/api/health` |
+| Node version | `22` (`NODE_VERSION=22.11.0`) |
+
+Add the same environment variables, plus optionally `STUDIO_DATA_DIR=/var/data` if you attach a disk.
+
+### After deploy
+
+- Studio: `https://<service>.onrender.com`
+- OBS browser source: `https://<service>.onrender.com/output/theme-neon-strike?graphic=scoreboard`
+- Confirm `/api/health` returns `"storage":"supabase"` and `"transport":"supabase"`.
+
+Notes for production:
+
+- Supabase Realtime is an outbound WebSocket; Render supports WebSockets, and Socket.IO runs on the same service as a fallback.
+- Render terminates TLS in front of the service; `HOST=0.0.0.0` and the injected `PORT` are already handled by the server.
+- This build is single-operator and has no authentication. Before exposing the studio publicly, put it behind Cloudflare Access/basic auth or add authentication and tenancy.
+- Render Free instances sleep. A sleeping service is unacceptable for a live broadcast; keep the instance always-on.
+
 ## Supabase database + realtime
 
 Supabase is the production data plane. When it is configured the API hydrates the workspace from Postgres on boot, mirrors every mutation back, and fans every cue out through Supabase Realtime. Without keys the app runs exactly as before on the local JSON store.

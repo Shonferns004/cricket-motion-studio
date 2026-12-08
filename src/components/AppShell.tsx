@@ -1,21 +1,15 @@
 import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Clapperboard,
   LayoutDashboard,
   Layers,
   Images,
   Package,
-  PenTool,
   Plus,
   RadioTower,
-  ScanLine,
   Search,
   Settings,
-  Store,
   Activity,
-  Trophy,
-  Compass,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { cn as classNames } from '@/lib/utils';
@@ -26,12 +20,7 @@ import { useBootstrap } from '@/hooks/useStudio';
 
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/leaderboard', label: 'Ranks', icon: Trophy },
   { to: '/themes', label: 'Themes', icon: Layers },
-  { to: '/marketplace', label: 'Market', icon: Store },
-  { to: '/studio', label: 'Studio', icon: PenTool },
-  { to: '/generate', label: 'Generate', icon: ScanLine },
-  { to: '/animation', label: 'Motion', icon: Clapperboard },
   { to: '/match', label: 'Match', icon: RadioTower },
   { to: '/packages', label: 'Packages', icon: Package },
   { to: '/assets', label: 'Assets', icon: Images },
@@ -42,10 +31,7 @@ const titles: Record<string, string> = {
   '': 'Dashboard',
   leaderboard: 'Leaderboard',
   themes: 'My Themes',
-  marketplace: 'Theme Marketplace',
   studio: 'Design Studio',
-  generate: 'Image to Theme',
-  discover: 'Discover',
   animation: 'Animation Studio',
   match: 'Match Control',
   packages: 'Package Manager',
@@ -182,22 +168,6 @@ export function AppShell() {
               Preview output
             </a>
             <button
-              onClick={() => navigate('/discover')}
-              className="hidden items-center gap-1.5 rounded-[5px] border border-ink-600 bg-ink-800 px-2.5 py-[6px] text-[12px] font-medium text-paper transition-colors hover:border-ink-500 hover:bg-ink-750 xl:flex"
-              title="Discover BCCI-inspired collections and all templates"
-            >
-              <Compass className="h-3.5 w-3.5 text-[#8a6416]" />
-              Discover
-            </button>
-            <button
-              onClick={() => navigate('/generate')}
-              className="hidden items-center gap-1.5 rounded-[5px] border border-ink-600 bg-ink-800 px-2.5 py-[6px] text-[12px] font-medium text-paper transition-colors hover:border-ink-500 hover:bg-ink-750 lg:flex"
-              title="Reconstruct a theme from reference images"
-            >
-              <ScanLine className="h-3.5 w-3.5 text-select" />
-              From image
-            </button>
-            <button
               onClick={() => navigate('/themes?create=1')}
               className="flex items-center gap-1.5 rounded-[5px] border border-accent bg-accent px-2.5 py-[6px] text-[12px] font-semibold text-white transition-colors hover:bg-[#b7371c]"
             >
@@ -222,7 +192,7 @@ export function AppShell() {
                     {[0, 1, 2].map((i) => <div key={i} className="h-12 animate-pulse rounded-[4px] border border-ink-700 bg-ink-850" />)}
                   </div>
                 </div>
-                <p className="mt-3 text-[12px] text-muted">Loading themes, match data and marketplace state.</p>
+                <p className="mt-3 text-[12px] text-muted">Loading themes and match data.</p>
               </div>
             </div>
           ) : isError && !data ? (

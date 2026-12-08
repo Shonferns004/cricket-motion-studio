@@ -7,7 +7,6 @@ import {
   Check,
   CircleDot,
   Clapperboard,
-  Compass,
   Download,
   ExternalLink,
   Layers,
@@ -17,7 +16,6 @@ import {
   Play,
   Plus,
   RadioTower,
-  ScanLine,
   Zap,
 } from 'lucide-react';
 import { useBootstrap, useStats } from '@/hooks/useStudio';
@@ -56,9 +54,8 @@ export function DashboardPage() {
   const graphic = activeTheme?.graphics.find((g) => g.key === 'scoreboard') ?? activeTheme?.graphics[0];
 
   const activity = useMemo(() => {
-    const items: Array<{ id: string; kind: 'export' | 'publish' | 'sale'; title: string; detail: string; at: string }> = [];
+    const items: Array<{ id: string; kind: 'export' | 'sale'; title: string; detail: string; at: string }> = [];
     (data?.exports ?? []).forEach((e) => items.push({ id: e.id, kind: 'export', title: `Exported ${e.themeName}`, detail: `${e.filename} · ${e.size}`, at: e.createdAt }));
-    (data?.listings ?? []).forEach((l) => items.push({ id: `l-${l.id}`, kind: 'publish', title: `Published ${l.title}`, detail: `Marketplace · ${l.license}`, at: l.updatedAt }));
     (data?.purchases ?? []).forEach((p) => items.push({ id: p.id, kind: 'sale', title: `License issued`, detail: `${p.buyerName} · ${p.license}`, at: p.createdAt }));
     return items.sort((a, b) => +new Date(b.at) - +new Date(a.at)).slice(0, 5);
   }, [data]);
@@ -100,12 +97,6 @@ export function DashboardPage() {
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <Button size="md" variant="primary" icon={<PenTool className="h-4 w-4" />} onClick={() => navigate(activeTheme ? `/studio/${activeTheme.id}` : '/studio')}>
               Open design studio
-            </Button>
-            <Button size="md" variant="outline" icon={<ScanLine className="h-4 w-4" />} onClick={() => navigate('/generate')}>
-              From image
-            </Button>
-            <Button size="md" variant="outline" icon={<Compass className="h-4 w-4" />} onClick={() => navigate('/discover')}>
-              Discover
             </Button>
             <Button size="md" variant="outline" icon={<Plus className="h-4 w-4" />} onClick={() => navigate('/themes?create=1')}>
               New theme
@@ -291,30 +282,6 @@ export function DashboardPage() {
             )}
           </section>
 
-          <section className="rounded-[8px] border border-ink-700 bg-ink-850 p-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[12px] font-semibold text-paper">Marketplace</h2>
-              <Link to="/marketplace" className="flex items-center gap-1 text-[12px] text-muted hover:text-paper">Store <ArrowUpRight className="h-2.5 w-2.5" /></Link>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="font-cond text-[32px] font-semibold leading-none tabular-nums text-paper">${(stats?.sales.gross ?? 0).toLocaleString()}</span>
-              <span className="text-[12px] text-muted">demo ledger</span>
-            </div>
-            <p className="mt-1 text-[12px] text-muted">{stats?.sales.count ?? 0} licences issued · {stats?.listings ?? 0} published listings</p>
-            <div className="mt-2.5 divide-y divide-ink-800">
-              {(data?.listings ?? []).slice(0, 3).map((l) => (
-                <div key={l.id} className="flex items-center gap-2 py-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: data?.themes.find((t) => t.id === l.themeId)?.coverColor ?? '#888' }} />
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-paper/80">{l.title}</span>
-                  <span className="text-[12px] tabular-nums text-muted">${l.price}</span>
-                  <span className="text-[12px] text-muted">★ {l.rating || 'new'}</span>
-                </div>
-              ))}
-            </div>
-            <Button size="xs" variant="ghost" className="mt-1 w-full justify-start px-0 text-muted" icon={<ArrowRight className="h-3 w-3" />} onClick={() => navigate('/marketplace')}>
-              Browse marketplace
-            </Button>
-          </section>
         </div>
       </div>
 
