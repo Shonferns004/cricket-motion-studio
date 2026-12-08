@@ -272,6 +272,59 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
       wrap.appendChild(g);
       return wrap;
     }
+    if (el.type === 'this-over') {
+      const cfg = el.over || {};
+      const live = Array.isArray(CURRENT_VIEW.thisOver) ? CURRENT_VIEW.thisOver.map(String) : null;
+      const balls = live || ['1', '4', '•', '6'];
+      if (!balls.length) return null;
+      const max = Math.max(1, Math.min(10, Math.round(cfg.max || 6)));
+      const size = Math.max(10, Math.min(56, Math.round(cfg.size || 18)));
+      const gap = Math.max(0, Math.min(24, Math.round(cfg.gap || 6)));
+      const align = cfg.align || 'left';
+      const pal = THEME.palette || {};
+      const accent = cfg.boundaryColor || pal.accent || '#cf4324';
+      const wicket = cfg.wicketColor || pal.accent2 || '#c81d33';
+      const extra = cfg.extraColor || '#e8a317';
+      const chipColor = cfg.chipColor || 'rgba(255,255,255,0.12)';
+      const chipInk = cfg.chipInk || '#ffffff';
+      const stack = document.createElement('div');
+      stack.style.cssText = 'display:flex;flex-direction:column;justify-content:center;gap:4px;width:100%;height:100%;align-items:' + (align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start') + ';';
+      if (cfg.showLabel) {
+        const label = document.createElement('span');
+        label.textContent = cfg.label || 'THIS OVER';
+        label.style.cssText = 'font-family:"Barlow",sans-serif;font-size:' + Math.max(8, Math.round(size * 0.52)) + 'px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:' + (pal.muted || 'rgba(255,255,255,.58)') + ';white-space:nowrap;';
+        stack.appendChild(label);
+      }
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;flex-wrap:nowrap;gap:' + gap + 'px;justify-content:' + (align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start') + ';width:100%;';
+      balls.slice(-max).forEach((ball) => {
+        const upper = ball.toUpperCase();
+        const kind = upper === 'W'
+          ? 'wicket'
+          : (upper === '4' || upper === '6')
+            ? 'boundary'
+            : /^(WD|NB|B|LB|\d+(WD|NB|B|LB))$/.test(upper)
+              ? 'extra'
+              : (ball === '•' || upper === '0' || upper === 'DOT')
+                ? 'dot'
+                : 'normal';
+        const chip = document.createElement('span');
+        chip.className = 'cms-over-ball';
+        chip.style.cssText = 'width:' + size + 'px;height:' + size + 'px;flex:0 0 ' + size + 'px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;font-family:"Barlow Condensed",sans-serif;font-size:' + Math.max(8, Math.round(size * 0.54)) + 'px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;background:' + (kind === 'boundary' ? accent : kind === 'wicket' ? wicket : kind === 'extra' ? extra : chipColor) + ';color:' + (kind === 'extra' ? '#1a1200' : (kind === 'normal' || kind === 'dot') ? chipInk : '#ffffff') + ';border:1px solid ' + (kind === 'normal' || kind === 'dot' ? 'rgba(255,255,255,0.28)' : 'transparent') + ';';
+        if (kind === 'dot') {
+          const dot = document.createElement('span');
+          dot.style.cssText = 'width:' + Math.max(3, size * 0.22) + 'px;height:' + Math.max(3, size * 0.22) + 'px;border-radius:50%;background:' + chipInk + ';opacity:.9;';
+          chip.appendChild(dot);
+          chip.title = 'Dot ball';
+        } else {
+          chip.textContent = upper;
+        }
+        row.appendChild(chip);
+      });
+      stack.appendChild(row);
+      wrap.appendChild(stack);
+      return wrap;
+    }
     if (el.type === 'text') {
       const d = document.createElement('div');
       d.style.cssText = 'display:flex;align-items:center;width:100%;height:100%;box-sizing:border-box;overflow-wrap:break-word;';

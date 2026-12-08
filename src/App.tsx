@@ -6,6 +6,8 @@ import { Toaster } from '@/components/ui';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { OutputPage } from '@/pages/Output';
 import { onRealtime } from '@/lib/realtime';
+import { AuthProvider } from '@/lib/auth';
+import { AuthGate } from '@/components/AuthGate';
 
 const DashboardPage = lazy(() => import('@/pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
 const ThemesPage = lazy(() => import('@/pages/Themes').then((m) => ({ default: m.ThemesPage })));
@@ -45,31 +47,33 @@ export default function App() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <RealtimeDataBridge />
-        <BrowserRouter>
-          <Routes>
-            <Route element={<AppShell />}>
-              <Route index element={<DashboardPage />} />
-              <Route path="themes" element={<ThemesPage />} />
-              <Route path="studio" element={<StudioPage />} />
-              <Route path="studio/:themeId" element={<StudioPage />} />
-              <Route path="animation" element={<AnimationPage />} />
-              <Route path="animation/:themeId" element={<AnimationPage />} />
-              <Route path="match" element={<MatchControlPage />} />
-              <Route path="packages" element={<PackagesPage />} />
-              <Route path="leaderboard" element={<LeaderboardPage />} />
-              <Route path="assets" element={<AssetsPage />} />
-              <Route path="settings" element={<SettingsPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-            <Route path="/output" element={<OutputPage />} />
-            <Route path="/output/:themeRef" element={<OutputPage />} />
-            <Route path="/output/:themeRef/:graphicKey" element={<OutputPage />} />
-            <Route path="/output/theme/:themeRef" element={<OutputPage />} />
-            <Route path="/output/theme/:themeRef/:graphicKey" element={<OutputPage />} />
-          </Routes>
-        </BrowserRouter>
-        <Toaster />
+        <AuthProvider>
+          <RealtimeDataBridge />
+          <BrowserRouter>
+            <Routes>
+              <Route element={<AuthGate><AppShell /></AuthGate>}>
+                <Route index element={<DashboardPage />} />
+                <Route path="themes" element={<ThemesPage />} />
+                <Route path="studio" element={<StudioPage />} />
+                <Route path="studio/:themeId" element={<StudioPage />} />
+                <Route path="animation" element={<AnimationPage />} />
+                <Route path="animation/:themeId" element={<AnimationPage />} />
+                <Route path="match" element={<MatchControlPage />} />
+                <Route path="packages" element={<PackagesPage />} />
+                <Route path="leaderboard" element={<LeaderboardPage />} />
+                <Route path="assets" element={<AssetsPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Route>
+              <Route path="/output" element={<OutputPage />} />
+              <Route path="/output/:themeRef" element={<OutputPage />} />
+              <Route path="/output/:themeRef/:graphicKey" element={<OutputPage />} />
+              <Route path="/output/theme/:themeRef" element={<OutputPage />} />
+              <Route path="/output/theme/:themeRef/:graphicKey" element={<OutputPage />} />
+            </Routes>
+          </BrowserRouter>
+          <Toaster />
+        </AuthProvider>
       </QueryClientProvider>
     </ErrorBoundary>
   );

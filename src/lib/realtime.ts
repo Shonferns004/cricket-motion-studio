@@ -1,6 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import type { Theme } from '@/domain/types';
 import { api } from './api';
+import { getAccessToken } from './authToken';
 import { getSupabase, loadRealtimeConfig, resetRealtimeConfig, type RealtimeConfig } from './supabase';
 
 /**
@@ -135,7 +136,10 @@ class RealtimeBus {
       this.refreshState();
     });
     for (const topic of TOPICS) {
-      this.socketInstance.on(topic, (payload: unknown) => this.receive(topic, payload));
+      this.socketInstance.on(topic, (payload: unknown) => {
+        if (topic === 'theme:update') this.handleRemote(topic, payload);
+        else this.receive(topic, payload);
+      });
     }
     return this.socketInstance;
   }
@@ -169,7 +173,7 @@ class RealtimeBus {
     if (!id || this.inflightThemes.has(id)) return;
     this.inflightThemes.add(id);
     try {
-      const theme = await api.theme(id);
+      const theme = getAccessToken() ? await api.theme(id) : await api.outputTheme(id);
       this.receive('theme:update', theme);
     } catch {
       /* theme deleted or API unreachable; next update will retry */

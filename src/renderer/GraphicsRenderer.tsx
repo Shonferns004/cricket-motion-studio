@@ -104,6 +104,7 @@ interface RenderCtx {
   time: number;
   selectedIds?: string[];
   hiddenIds?: Set<string>;
+  palette?: EntityPalette;
 }
 
 function AnimatedWrap({
@@ -196,6 +197,107 @@ function PaintLayer({ el, data, children }: { el: SceneElement; data: unknown; c
   );
 }
 
+function ThisOverRow({ el, ctx }: { el: SceneElement; ctx: RenderCtx }) {
+  const cfg = el.over ?? {};
+  const live = Array.isArray((ctx.data as Record<string, unknown> | null)?.thisOver)
+    ? ((ctx.data as Record<string, unknown>).thisOver as unknown[]).map((ball) => String(ball))
+    : null;
+  const balls = live ?? (ctx.mode === 'output' ? [] : ['1', '4', '•', '6']);
+  if (!balls.length) return null;
+
+  const max = Math.max(1, Math.min(10, Math.round(cfg.max ?? 6)));
+  const size = Math.max(10, Math.min(56, Math.round(cfg.size ?? 18)));
+  const gap = Math.max(0, Math.min(24, Math.round(cfg.gap ?? 6)));
+  const shown = balls.slice(-max);
+  const align = cfg.align ?? 'left';
+  const accent = resolveColor(cfg.boundaryColor, ctx.data) || ctx.palette?.accent || '#cf4324';
+  const wicket = resolveColor(cfg.wicketColor, ctx.data) || '#c81d33';
+  const extra = resolveColor(cfg.extraColor, ctx.data) || '#e8a317';
+  const chipColor = resolveColor(cfg.chipColor, ctx.data) || 'rgba(255,255,255,0.12)';
+  const chipInk = resolveColor(cfg.chipInk, ctx.data) || '#ffffff';
+
+  const classify = (ball: string) => {
+    if (/^w$/i.test(ball)) return 'wicket';
+    if (/^[46]$/.test(ball)) return 'boundary';
+    if (/^(wd|nb|b|lb|\d+(wd|nb|b|lb))$/i.test(ball)) return 'extra';
+    if (ball === '•' || ball === '0' || /^dot$/i.test(ball)) return 'dot';
+    return 'normal';
+  };
+
+  return (
+    <div
+      className="flex h-full w-full flex-col justify-center gap-1"
+      style={{
+        alignItems: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
+        opacity: el.style.opacity,
+      }}
+    >
+      {cfg.showLabel && (
+        <span
+          style={{
+            fontSize: Math.max(8, Math.round(size * 0.52)),
+            fontWeight: 600,
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
+            color: resolveColor(ctx.palette?.muted, ctx.data) || 'rgba(255,255,255,0.58)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {cfg.label || 'THIS OVER'}
+        </span>
+      )}
+      <div
+        style={{
+          display: 'flex',
+          gap,
+          flexWrap: 'nowrap',
+          justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
+          width: '100%',
+        }}
+      >
+        {shown.map((ball, index) => {
+          const kind = classify(ball);
+          const text = kind === 'dot' ? '' : ball.toUpperCase();
+          const background =
+            kind === 'boundary' ? accent : kind === 'wicket' ? wicket : kind === 'extra' ? extra : chipColor;
+          const color =
+            kind === 'extra' ? '#1a1200' : kind === 'normal' || kind === 'dot' ? chipInk : '#ffffff';
+          return (
+            <span
+              key={`${index}-${ball}`}
+              className="cms-over-ball"
+              style={{
+                width: size,
+                height: size,
+                flex: `0 0 ${size}px`,
+                borderRadius: '50%',
+                display: 'grid',
+                placeItems: 'center',
+                background,
+                color,
+                border: kind === 'normal' || kind === 'dot' ? '1px solid rgba(255,255,255,0.28)' : '1px solid transparent',
+                fontFamily: '"Barlow Condensed", "Barlow", sans-serif',
+                fontSize: Math.max(8, Math.round(size * 0.54)),
+                fontWeight: 700,
+                lineHeight: 1,
+                fontVariantNumeric: 'tabular-nums',
+                boxSizing: 'border-box',
+              }}
+              title={kind === 'dot' ? 'Dot ball' : text}
+            >
+              {kind === 'dot' ? (
+                <span style={{ width: Math.max(3, size * 0.22), height: Math.max(3, size * 0.22), borderRadius: '50%', background: color, opacity: 0.9 }} />
+              ) : (
+                text
+              )}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function ElementView({ el, ctx, z = 1 }: { el: SceneElement; ctx: RenderCtx; z?: number }) {
   const data = ctx.data;
   const text = elementText(el, data);
@@ -211,6 +313,14 @@ export function ElementView({ el, ctx, z = 1 }: { el: SceneElement; ctx: RenderC
             <ElementView key={child.id} el={child} ctx={ctx} z={i + 1} />
           ))}
         </div>
+      </AnimatedWrap>
+    );
+  }
+
+  if (el.type === 'this-over') {
+    return (
+      <AnimatedWrap el={el} ctx={ctx} z={z}>
+        <ThisOverRow el={el} ctx={ctx} />
       </AnimatedWrap>
     );
   }
@@ -448,7 +558,7 @@ export function GraphicStage({
   }, [playing, duration, loop, playKey, graphic.id, graphic.animations, reducedMotion]);
 
   const anim = animatedPropsAt(graphic, playing ? frame : time);
-  const ctx: RenderCtx = { data, anim, mode, time: playing ? frame : time, selectedIds, hiddenIds };
+  const ctx: RenderCtx = { data, anim, mode, time: playing ? frame : time, selectedIds, hiddenIds, palette };
 
   return (
     <div

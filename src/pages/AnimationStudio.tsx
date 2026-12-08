@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -361,6 +361,10 @@ export function AnimationPage() {
         </div>
       </div>
     );
+  }
+
+  if (data?.themeAccess?.[theme.id]?.role === 'viewer') {
+    return <Navigate to={`/studio/${theme.id}`} replace />;
   }
 
   const animatedLayers = graphic.animations.map((t) => ({ track: t, el: graphic.elements.find((e) => e.id === t.elementId) })).filter((x) => x.el);

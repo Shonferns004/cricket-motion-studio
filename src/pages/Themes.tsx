@@ -162,6 +162,7 @@ export function ThemesPage() {
             <div key={theme.id} className={cn(busy === theme.id && 'pointer-events-none opacity-60')}>
               <ThemeCard
                 theme={theme}
+                access={data?.themeAccess?.[theme.id]}
                 match={defaultMatchForTheme(theme.id, data?.matches)}
                 menu={
                   <ThemeCardMenu
@@ -169,7 +170,7 @@ export function ThemesPage() {
                     onPreview={() => window.open(`/output/${theme.id}`, '_blank')}
                     onDuplicate={() => void duplicate(theme)}
                     onExport={() => void exportTheme(theme)}
-                    onDelete={() => setDeleteTarget(theme)}
+                    onDelete={data?.themeAccess?.[theme.id]?.role === 'owner' ? () => setDeleteTarget(theme) : undefined}
                   />
                 }
               />

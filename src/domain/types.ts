@@ -12,7 +12,8 @@ export type ElementType =
   | 'path'
   | 'line'
   | 'group'
-  | 'mask';
+  | 'mask'
+  | 'this-over';
 
 export interface GradientStop {
   id: string;
@@ -83,6 +84,24 @@ export interface ElementStyle {
   opacity?: number;
 }
 
+export interface ThisOverConfig {
+  /** How many balls stay visible in the row. Defaults to the current over (6). */
+  max?: number;
+  /** Chip diameter in px. */
+  size?: number;
+  /** Space between chips in px. */
+  gap?: number;
+  align?: 'left' | 'center' | 'right';
+  showLabel?: boolean;
+  label?: string;
+  /** Optional overrides; otherwise the theme accent / live red / amber are used. */
+  boundaryColor?: string;
+  wicketColor?: string;
+  extraColor?: string;
+  chipColor?: string;
+  chipInk?: string;
+}
+
 export interface SceneElement {
   id: string;
   name: string;
@@ -102,6 +121,8 @@ export interface SceneElement {
   points?: string;
   role?: string;
   style: ElementStyle;
+  /** Live ball-by-ball row used by the `this-over` element. */
+  over?: ThisOverConfig;
   /** Editable vector points. When present the element renders from these instead of its primitive shape. */
   nodes?: ShapeNode[];
   /** Whether an edited node outline is closed. */
@@ -685,6 +706,52 @@ export interface ThemeVersion {
   snapshot: Theme;
 }
 
+export interface StudioProfile {
+  id: string;
+  email: string;
+  name: string;
+  color: string;
+  createdAt: string;
+  lastSeenAt: string;
+}
+
+export type ThemeRole = 'owner' | 'editor' | 'viewer';
+export type ThemeMemberRole = 'editor' | 'viewer';
+
+export interface ThemeOwner {
+  id: string;
+  themeId: string;
+  ownerId: string;
+  createdAt: string;
+}
+
+export interface ThemeMember {
+  id: string;
+  themeId: string;
+  userId: string;
+  role: ThemeMemberRole;
+  email: string;
+  name: string;
+  addedBy: string;
+  createdAt: string;
+}
+
+export interface ThemeInvite {
+  id: string;
+  themeId: string;
+  email: string;
+  role: ThemeMemberRole;
+  invitedBy: string;
+  createdAt: string;
+}
+
+export interface ThemeAccess {
+  role: ThemeRole;
+  source: 'owned' | 'shared' | 'library';
+  ownerName?: string;
+  memberCount?: number;
+}
+
 export interface StudioDB {
   themes: Theme[];
   versions: ThemeVersion[];
@@ -698,5 +765,9 @@ export interface StudioDB {
   templates: UserTemplate[];
   reconstructions: ReconstructionSession[];
   rundowns: Rundown[];
+  profiles: StudioProfile[];
+  themeOwners: ThemeOwner[];
+  themeMembers: ThemeMember[];
+  themeInvites: ThemeInvite[];
   settings: Record<string, unknown>;
 }

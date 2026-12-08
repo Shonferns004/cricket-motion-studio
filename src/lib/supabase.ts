@@ -62,7 +62,7 @@ export async function getSupabase(): Promise<SupabaseClient | null> {
   const key = `${config.url}|${config.anonKey.slice(-12)}`;
   if (!client || clientKey !== key) {
     client = createClient(config.url, config.anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       realtime: { params: { eventsPerSecond: 20 } },
       global: { headers: { 'X-Client-Info': 'cricket-motion-studio-web' } },
     });

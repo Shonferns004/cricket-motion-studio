@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Layers,
   Images,
+  LogOut,
   Package,
   Plus,
   RadioTower,
@@ -14,9 +15,10 @@ import {
 import { cn } from '@/lib/utils';
 import { cn as classNames } from '@/lib/utils';
 import { CommandPalette } from './CommandPalette';
-import { StatusDot, Kbd } from './ui';
+import { Kbd, Menu, MenuItem, MenuSeparator, StatusDot } from './ui';
 import { onRealtimeState, realtime, type RealtimeState } from '@/lib/realtime';
 import { useBootstrap } from '@/hooks/useStudio';
+import { initialsOf, useAuth } from '@/lib/auth';
 
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -79,6 +81,7 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = useBootstrap();
+  const { profile, signOut } = useAuth();
   const segment = location.pathname.split('/')[1] ?? '';
   const title = titles[segment] ?? 'Studio';
   const studioThemeId = data?.themes[0]?.id;
@@ -174,6 +177,32 @@ export function AppShell() {
               <Plus className="h-3.5 w-3.5" />
               New theme
             </button>
+            {profile && (
+              <Menu
+                align="right"
+                trigger={
+                  <button
+                    className="ml-0.5 flex h-[30px] items-center gap-1.5 rounded-[5px] border border-ink-700 bg-ink-850 pl-1 pr-2 transition-colors hover:border-ink-600"
+                    title={`${profile.name} · ${profile.email}`}
+                  >
+                    <span
+                      className="grid h-[22px] w-[22px] place-items-center rounded-full text-[8.5px] font-semibold text-white"
+                      style={{ background: profile.color }}
+                    >
+                      {initialsOf(profile.name, profile.email)}
+                    </span>
+                    <span className="hidden max-w-[110px] truncate text-[11px] font-medium text-paper lg:block">{profile.name}</span>
+                  </button>
+                }
+              >
+                <div className="px-2.5 py-1.5">
+                  <p className="max-w-[190px] truncate text-[11px] font-semibold text-paper">{profile.name}</p>
+                  <p className="max-w-[190px] truncate text-[10px] text-muted">{profile.email}</p>
+                </div>
+                <MenuSeparator />
+                <MenuItem icon={<LogOut className="h-3.5 w-3.5" />} onClick={() => void signOut()}>Sign out</MenuItem>
+              </Menu>
+            )}
           </div>
         </header>
 

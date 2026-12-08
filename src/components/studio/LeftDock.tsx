@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ChevronDown,
   ChevronUp,
   Circle,
@@ -78,6 +79,8 @@ const iconFor = (el: SceneElement) => {
       return Minus;
     case 'group':
       return Folder;
+    case 'this-over':
+      return Activity;
     default:
       return Square;
   }
@@ -132,6 +135,25 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
       addElement(el);
       toast(`${block.name} added`, 'Named layers are ready in the inspector.');
     }
+  };
+
+  const addThisOver = () => {
+    addElement({
+      id: uid('el'),
+      name: 'This over',
+      type: 'this-over',
+      x: Math.max(24, (graphic?.width ?? 1920) - 430),
+      y: Math.max(24, (graphic?.height ?? 1080) - 205),
+      w: 170,
+      h: 28,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      style: {},
+      over: { max: 6, size: 18, gap: 7, align: 'right', showLabel: false, label: 'THIS OVER' },
+    });
+    toast('This over added', 'Place it under the bowler. Live balls fill it in CrikApp and OBS.');
   };
 
   const cloneAsTemplate = (source: Graphic, suffix?: string) => {
@@ -473,6 +495,23 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                 ))}
               </div>
             )}
+          </div>
+          <div>
+            <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">Live components</p>
+            <button
+              onClick={addThisOver}
+              className="group flex w-full items-start gap-2 rounded-[5px] border border-select/30 bg-select/5 p-2 text-left transition-colors hover:border-select/50 hover:bg-select/10"
+            >
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border border-select/30 bg-ink-850 text-select">
+                <Activity className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[12px] font-medium text-paper">This over</span>
+                <span className="mt-0.5 block text-[12px] leading-snug text-muted">
+                  Ball-by-ball chips from live data. Place it under the bowler.
+                </span>
+              </span>
+            </button>
           </div>
           <div>
             <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">Cricket blocks</p>

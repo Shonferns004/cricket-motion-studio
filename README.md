@@ -74,7 +74,7 @@ Notes for production:
 
 - Supabase Realtime is an outbound WebSocket; Render supports WebSockets, and Socket.IO runs on the same service as a fallback.
 - Render terminates TLS in front of the service; `HOST=0.0.0.0` and the injected `PORT` are already handled by the server.
-- This build is single-operator and has no authentication. Before exposing the studio publicly, put it behind Cloudflare Access/basic auth or add authentication and tenancy.
+- This build supports team accounts (see below). Keep `STUDIO_AUTH=off` for a trusted single-operator workspace, or leave accounts on before exposing the studio publicly.
 - Render Free instances sleep. A sleeping service is unacceptable for a live broadcast; keep the instance always-on.
 
 ## Supabase database + realtime
@@ -113,6 +113,29 @@ How it behaves:
 - **Status**: `GET /api/health`, `GET /api/supabase/status` and `GET /api/realtime/config`; Settings shows the connection, tables and subscription state.
 
 The `prisma/schema.prisma` model remains as the normalized reference for a future relational split; this build uses a document store so the existing StudioDB shapes survive the move unchanged.
+
+## Team accounts and shared themes
+
+Accounts use Supabase Auth, so a teammate signs in as themselves instead of opening your workspace.
+
+- **Sign-in** — email + password. Auth turns on automatically when Supabase is configured. Set `STUDIO_AUTH=off` to keep the original single-operator workspace.
+- **Sign-up** — open by default. Set `STUDIO_SIGNUP=invite` to allow only invited emails (or `STUDIO_OWNER_EMAIL`) to create an account.
+- **First owner** — themes that existed before accounts have no owner. The first account to sign in adopts them; set `STUDIO_OWNER_EMAIL` to pin that to your address.
+- **Sharing** — open a theme → **Share**. The owner can invite by email as **editor** or **viewer**, change roles, remove access or cancel an invite. If the person has not signed up yet the invite is held and applied on their first sign-in.
+- **Read-only** — viewers get a full-screen review surface with graphic switching and replay, but no editor controls. The API also rejects their writes with `403 READ_ONLY`.
+- **Live edits** — autosaves publish `theme:update`; every open editor reloads the canvas, and presence shows who is in the theme. If a teammate saves while you have unsaved edits the header offers **Teammate changes · Load** instead of silently overwriting.
+- **OBS output stays public** — output URLs are unlisted links. `/output/<theme>` reads `/api/output/...` without an account, while studio data and theme writes require sign-in.
+
+Access metadata lives in the existing `studio_records` collection (`profiles`, `themeOwners`, `themeMembers`, `themeInvites`), so no extra tables or migrations are needed beyond `supabase/schema.sql`.
+
+```env
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=   # browser-safe (anon key alias)
+SUPABASE_SECRET_KEY=        # server only (service role alias)
+STUDIO_AUTH=on
+STUDIO_SIGNUP=open          # or invite
+STUDIO_OWNER_EMAIL=you@studio.tv
+```
 
 ## Deploy on Render
 

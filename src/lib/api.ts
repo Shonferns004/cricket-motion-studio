@@ -11,11 +11,15 @@ import type {
   ReferenceImageRecord,
   Review,
   StudioDB,
+  StudioProfile,
   Theme,
+  ThemeAccess,
+  ThemeMemberRole,
   ThemeVersion,
   UserTemplate,
   VisionInsight,
 } from '@/domain/types';
+import { getAccessToken } from './authToken';
 
 export class ApiError extends Error {
   code: string;
@@ -31,10 +35,12 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAccessToken();
   const response = await fetch(path, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
   });
@@ -45,6 +51,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     /* empty */
   }
   const envelope = payload as { ok?: boolean; data?: T; error?: { code: string; message: string; detail?: unknown } } | null;
+  if (response.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('studio:auth-expired'));
+  }
   if (!response.ok || envelope?.ok === false) {
     throw new ApiError(
       envelope?.error?.message ?? `Request failed (${response.status})`,
@@ -56,8 +65,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (envelope?.data ?? payload) as T;
 }
 
+export interface AuthConfig {
+  required: boolean;
+  url: string | null;
+  anonKey: string | null;
+  signup: 'open' | 'invite';
+  reason: string | null;
+}
+
 export interface BootstrapData {
   themes: Theme[];
+  themeAccess: Record<string, ThemeAccess>;
+  me?: StudioProfile | null;
   listings: Listing[];
   reviews: Review[];
   purchases: Purchase[];
@@ -70,13 +89,34 @@ export interface BootstrapData {
   settings: Record<string, unknown>;
 }
 
+export interface OutputBootstrap {
+  theme: Theme;
+  matches: MatchState[];
+  settings: Record<string, unknown>;
+}
+
+export interface ThemeRoster {
+  owner: { id: string; name: string; email: string; color: string } | null;
+  members: Array<{ id: string; userId: string; name: string; email: string; role: ThemeMemberRole; color: string }>;
+  invites: Array<{ id: string; email: string; role: ThemeMemberRole; createdAt: string }>;
+}
+
 export interface ListingWithTheme extends Listing {
   theme: Theme | null;
   reviews: Review[];
 }
 
 export const api = {
+  authConfig: () => request<AuthConfig>('/api/auth/config'),
+  register: (body: { email: string; password: string; name: string }) =>
+    request<{ created: true }>('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+  syncProfile: () =>
+    request<{ profile: StudioProfile; claimed: number; invited: number }>('/api/auth/sync', { method: 'POST' }),
+  me: () => request<{ profile: StudioProfile; access: Record<string, ThemeAccess> }>('/api/auth/me'),
   bootstrap: () => request<BootstrapData>('/api/bootstrap'),
+  outputBootstrap: (ref?: string) =>
+    request<OutputBootstrap>(`/api/output/bootstrap${ref ? `/${encodeURIComponent(ref)}` : ''}`),
+  outputTheme: (id: string) => request<Theme>(`/api/output/theme/${encodeURIComponent(id)}`),
   health: () => request<Record<string, unknown>>('/api/health'),
   realtimeConfig: () =>
     request<{
@@ -116,9 +156,23 @@ export const api = {
   deleteTheme: (id: string) => request<{ deleted: true }>(`/api/themes/${id}`, { method: 'DELETE' }),
   duplicateTheme: (id: string, name?: string) =>
     request<Theme>(`/api/themes/${id}/duplicate`, { method: 'POST', body: JSON.stringify({ name }) }),
-  versions: (id: string) => request<ThemeVersion[]>(`/api/themes/${id}/versions`),
-  createVersion: (id: string, body: { version?: string; notes?: string }) =>
+  versions: (id: string) => request<ThemeVersion[]>(`/api/themes/${id}/versions`),  createVersion: (id: string, body: { version?: string; notes?: string }) =>
     request<ThemeVersion>(`/api/themes/${id}/versions`, { method: 'POST', body: JSON.stringify(body) }),
+  themeMembers: (id: string) => request<ThemeRoster>(`/api/themes/${id}/members`),
+  shareTheme: (id: string, email: string, role: ThemeMemberRole) =>
+    request<{ ok: boolean; invited: boolean; email: string; role: ThemeMemberRole }>(`/api/themes/${id}/share`, {
+      method: 'POST',
+      body: JSON.stringify({ email, role }),
+    }),
+  updateThemeMember: (id: string, userId: string, role: ThemeMemberRole) =>
+    request<{ updated: true }>(`/api/themes/${id}/members/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
+  removeThemeMember: (id: string, userId: string) =>
+    request<{ removed: true }>(`/api/themes/${id}/members/${userId}`, { method: 'DELETE' }),
+  removeThemeInvite: (id: string, inviteId: string) =>
+    request<{ removed: true }>(`/api/themes/${id}/invites/${inviteId}`, { method: 'DELETE' }),
   listings: () => request<ListingWithTheme[]>('/api/listings'),
   createListing: (body: Record<string, unknown>) =>
     request<Listing>('/api/listings', { method: 'POST', body: JSON.stringify(body) }),

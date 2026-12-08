@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, MoreHorizontal, PenTool, Play, Star } from 'lucide-react';
-import type { MatchState, Theme } from '@/domain/types';
+import type { MatchState, Theme, ThemeAccess } from '@/domain/types';
 import { buildMatchView } from '@/domain/match';
 import { BroadcastBackdrop, ScaledStage } from '@/renderer/GraphicsRenderer';
 import { Badge, Menu, MenuItem, MenuSeparator } from '@/components/ui';
@@ -15,6 +15,7 @@ export function ThemeCard({
   className,
   compact,
   featured,
+  access,
 }: {
   theme: Theme;
   match?: MatchState;
@@ -22,6 +23,7 @@ export function ThemeCard({
   className?: string;
   compact?: boolean;
   featured?: boolean;
+  access?: ThemeAccess;
 }) {
   const graphic = theme.graphics.find((g) => g.key === 'scoreboard') ?? theme.graphics[0];
   const view = useMemo(() => (match ? buildMatchView(match) : {}), [match]);
@@ -47,6 +49,11 @@ export function ThemeCard({
           <div className="flex items-center gap-1">
             <Badge tone="neutral" className="bg-black/50 text-white/90 border-white/15 backdrop-blur-[2px]">{theme.archetype}</Badge>
             {theme.status === 'published' ? <Badge tone="ok" className="bg-black/50 text-white/90 border-white/15 backdrop-blur-[2px]">Published</Badge> : <Badge tone="accent" className="bg-black/50 text-white/90 border-white/15 backdrop-blur-[2px]">Draft</Badge>}
+            {access && access.source !== 'owned' && (
+              <Badge tone={access.role === 'editor' ? 'cyan' : 'neutral'} className="bg-black/50 text-white/90 border-white/15 backdrop-blur-[2px]">
+                {access.source === 'library' ? 'Library' : access.role === 'editor' ? 'Shared · Editor' : 'Shared · View'}
+              </Badge>
+            )}
           </div>
           <div className="flex items-center gap-1">
             {theme.starred && <Star className="h-3 w-3 fill-[#e7c56b] text-[#e7c56b] drop-shadow" />}
@@ -104,7 +111,7 @@ export function ThemeCardMenu({
   onOpen: () => void;
   onDuplicate: () => void;
   onExport: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   onPreview?: () => void;
 }) {
   return (
@@ -119,8 +126,12 @@ export function ThemeCardMenu({
       {onPreview && <MenuItem icon={<ExternalLink className="h-3 w-3" />} onClick={onPreview}>Open output</MenuItem>}
       <MenuItem icon={<Play className="h-3 w-3" />} onClick={onDuplicate}>Duplicate theme</MenuItem>
       <MenuItem icon={<ExternalLink className="h-3 w-3" />} onClick={onExport}>Export package</MenuItem>
-      <MenuSeparator />
-      <MenuItem destructive onClick={onDelete}>Delete theme</MenuItem>
+      {onDelete && (
+        <>
+          <MenuSeparator />
+          <MenuItem destructive onClick={onDelete}>Delete theme</MenuItem>
+        </>
+      )}
     </Menu>
   );
 }

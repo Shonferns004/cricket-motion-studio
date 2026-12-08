@@ -16,14 +16,16 @@ import {
   Pause,
   Play,
   Redo2,
+  RefreshCw,
   Save,
   Scan,
+  Share2,
   Undo2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { GraphicKey } from '@/domain/types';
+import type { GraphicKey, Theme } from '@/domain/types';
 import { GRAPHIC_LABELS, GRAPHIC_KEYS } from '@/domain/types';
 import { buildMatchView, defaultMatchForTheme } from '@/domain/match';
 import { designView } from '@/domain/preview';
@@ -34,7 +36,11 @@ import { LeftDock } from '@/components/studio/LeftDock';
 import { Inspector } from '@/components/studio/Inspector';
 import { Timeline } from '@/components/studio/Timeline';
 import { Badge, Button, IconButton, Select, toast } from '@/components/ui';
+import { ShareThemeDialog } from '@/components/ShareThemeDialog';
 import { api, type BootstrapData } from '@/lib/api';
+import { useAuth, initialsOf } from '@/lib/auth';
+import { onRealtime } from '@/lib/realtime';
+import { joinThemePresence, type PresenceMember } from '@/lib/presence';
 import { useQueryClient } from '@tanstack/react-query';
 import { BroadcastBackdrop, ScaledStage } from '@/renderer/GraphicsRenderer';
 import { cn, relativeTime } from '@/lib/utils';
@@ -94,11 +100,165 @@ function PreviewOverlay({ open, onClose }: { open: boolean; onClose: () => void 
   );
 }
 
+function ReadOnlyStudio({
+  theme,
+  graphic,
+  access,
+  matches,
+  collaborators,
+  viewerId,
+}: {
+  theme: Theme;
+  graphic: Theme['graphics'][number];
+  access: { role: 'owner' | 'editor' | 'viewer'; source: 'owned' | 'shared' | 'library'; ownerName?: string };
+  matches: import('@/domain/types').MatchState[] | undefined;
+  collaborators: PresenceMember[];
+  viewerId?: string;
+}) {
+  const navigate = useNavigate();
+  const [graphicKey, setGraphicKey] = useState(graphic.key);
+  const [playing, setPlaying] = useState(true);
+  const [playKey, setPlayKey] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const active = theme.graphics.find((entry) => entry.key === graphicKey) ?? graphic;
+  const match = defaultMatchForTheme(theme.id, matches);
+  const view = buildMatchView(match);
+  const preview = designView(active.key, view as Record<string, unknown>);
+
+  async function duplicate() {
+    setBusy(true);
+    try {
+      const copy = await api.duplicateTheme(theme.id, `${theme.name} copy`);
+      toast('Copy created', 'The copy is in your workspace and ready to edit.', 'ok');
+      navigate(`/studio/${copy.id}`);
+    } catch (err) {
+      toast('Could not duplicate', err instanceof Error ? err.message : 'Unknown error', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-ink-950">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-ink-700/80 bg-ink-900 px-2.5">
+        <IconButton label="Back to themes" onClick={() => navigate('/themes')}>
+          <ArrowLeft className="h-4 w-4" />
+        </IconButton>
+        <div className="min-w-0">
+          <p className="truncate text-[12px] font-semibold text-paper">{theme.name}</p>
+          <p className="truncate text-[10px] text-muted">
+            {access.source === 'library'
+              ? 'Studio library template · read only'
+              : `Shared by ${access.ownerName ?? 'the owner'} · view only`}
+          </p>
+        </div>
+        <span className="mx-2 hidden h-4 w-px bg-ink-700 sm:block" />
+        <div className="relative hidden sm:block">
+          <select
+            value={active.key}
+            onChange={(e) => setGraphicKey(e.target.value)}
+            aria-label="Graphic"
+            className="h-7 max-w-[220px] appearance-none rounded-[3px] border border-ink-700 bg-ink-850 pl-2 pr-6 text-[11px] text-paper outline-none focus:border-select/50"
+          >
+            {theme.graphics.map((entry) => (
+              <option key={entry.key} value={entry.key}>{entry.name}</option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted" />
+        </div>
+        <div className="ml-auto flex items-center gap-1">
+          {collaborators.filter((member) => member.id !== viewerId).length > 0 && (
+            <div
+              className="mr-1 hidden items-center -space-x-1.5 sm:flex"
+              title={collaborators
+                .filter((member) => member.id !== viewerId)
+                .map((member) => member.name)
+                .join(', ')}
+            >
+              {collaborators
+                .filter((member) => member.id !== viewerId)
+                .slice(0, 4)
+                .map((member) => (
+                  <span
+                    key={member.id}
+                    className="grid h-5 w-5 place-items-center rounded-full border border-ink-850 text-[7.5px] font-semibold text-white"
+                    style={{ background: member.color }}
+                  >
+                    {initialsOf(member.name)}
+                  </span>
+                ))}
+            </div>
+          )}
+          <Badge tone="cyan"><Eye className="h-3 w-3" /> View only</Badge>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Play className="h-3.5 w-3.5" />}
+            onClick={() => { setPlayKey((k) => k + 1); setPlaying(true); }}
+            className="hidden sm:inline-flex"
+          >
+            Replay
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Share2 className="h-3.5 w-3.5" />}
+            onClick={() => void duplicate()}
+            loading={busy}
+          >
+            Duplicate to edit
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            icon={<ExternalLink className="h-3.5 w-3.5" />}
+            onClick={() => window.open(`/output/${theme.id}?graphic=${active.key}`, '_blank', 'noopener')}
+          >
+            Output
+          </Button>
+        </div>
+      </div>
+
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 md:p-8">
+        <div className="pointer-events-none absolute inset-0">
+          <BroadcastBackdrop />
+        </div>
+        <div className="relative w-full max-w-[1480px]">
+          <ScaledStage
+            graphic={active}
+            data={preview}
+            playing={playing}
+            loop={false}
+            mode="preview"
+            playKey={playKey}
+            onComplete={() => setPlaying(false)}
+            palette={theme.palette}
+          />
+        </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+          <div className="flex items-center gap-2 rounded-[4px] border border-white/10 bg-black/50 px-3 py-1.5 text-[10px] uppercase tracking-[0.1em] text-white/60">
+            <Eye className="h-3 w-3" />
+            {active.width} × {active.height}
+            <span className="text-white/30">/</span>
+            {active.elements.length} layers
+            <span className="text-white/30">/</span>
+            Live edits appear automatically
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function StudioPage() {
   const { themeId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { profile } = useAuth();
+  const [shareOpen, setShareOpen] = useState(false);
+  const [remoteTheme, setRemoteTheme] = useState<Theme | null>(null);
+  const [here, setHere] = useState<PresenceMember[]>([]);
   const { data, isLoading, isError, refetch } = useBootstrap();
   const source = findTheme(data, themeId);
   const theme = useEditor((s) => s.theme);
@@ -152,7 +312,53 @@ export function StudioPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, themeId]);
 
+  useEffect(() => {
+    const off = onRealtime('theme:update', (incoming: Theme) => {
+      if (!incoming?.id) return;
+      const state = useEditor.getState();
+      if (!state.theme || state.theme.id !== incoming.id) return;
+      if (incoming.updatedAt && state.savedAt && incoming.updatedAt <= state.savedAt) return;
+      if (state.dirty) {
+        setRemoteTheme(incoming);
+        return;
+      }
+      useEditor.getState().loadTheme(incoming, state.activeGraphicKey);
+      setRemoteTheme(null);
+      qc.setQueryData<BootstrapData>(['bootstrap'], (old) =>
+        old ? { ...old, themes: old.themes.map((t) => (t.id === incoming.id ? incoming : t)) } : old,
+      );
+      toast('Theme updated', 'A teammate saved changes. The canvas is current.', 'default');
+    });
+    return off;
+  }, [qc]);
+
+  useEffect(() => {
+    if (!theme?.id || !profile?.id) {
+      setHere([]);
+      return;
+    }
+    let cancelled = false;
+    let dispose = () => {};
+    void joinThemePresence(
+      theme.id,
+      { id: profile.id, name: profile.name, color: profile.color },
+      (members) => {
+        if (!cancelled) setHere(members);
+      },
+    ).then((off) => {
+      if (cancelled) off();
+      else dispose = off;
+    });
+    return () => {
+      cancelled = true;
+      dispose();
+    };
+  }, [theme?.id, profile?.id, profile?.name, profile?.color]);
+
   const graphic = theme?.graphics.find((g) => g.key === activeGraphicKey) ?? theme?.graphics[0];
+  const access = theme ? data?.themeAccess?.[theme.id] : undefined;
+  const role = access?.role ?? 'owner';
+  const readOnly = role === 'viewer';
   const match = theme ? defaultMatchForTheme(theme.id, data?.matches) : undefined;
   const matchView = useMemo(() => (match ? buildMatchView(match) : {}), [match]);
   const canvasView = useMemo(() => designView(graphic?.key ?? 'scoreboard', matchView as Record<string, unknown>), [graphic?.key, matchView]);
@@ -173,6 +379,14 @@ export function StudioPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const loadRemoteChanges = () => {
+    if (!remoteTheme) return;
+    const key = useEditor.getState().activeGraphicKey;
+    useEditor.getState().loadTheme(remoteTheme, key);
+    setRemoteTheme(null);
+    toast('Teammate changes loaded', 'The canvas now matches their save.', 'ok');
   };
 
   useEffect(() => {
@@ -320,6 +534,19 @@ export function StudioPage() {
 
   if (!theme || !graphic) return null;
 
+  if (readOnly) {
+    return (
+      <ReadOnlyStudio
+        theme={theme}
+        graphic={graphic}
+        access={access ?? { role: 'viewer', source: 'shared' }}
+        matches={data?.matches}
+        collaborators={here}
+        viewerId={profile?.id}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-ink-950">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-ink-700/80 bg-ink-900 px-2.5">
@@ -359,6 +586,46 @@ export function StudioPage() {
             {saving ? 'Saving…' : dirty ? 'Unsaved' : savedAt ? `Saved ${relativeTime(savedAt)}` : 'Synced'}
           </span>
         </div>
+        {access && access.source !== 'owned' && (
+          <Badge tone="cyan">{access.source === 'library' ? 'Library · view only' : `Shared · ${role}`}</Badge>
+        )}
+        {here.filter((member) => member.id !== profile?.id).length > 0 && (
+          <div
+            className="hidden items-center -space-x-1.5 sm:flex"
+            title={here
+              .filter((member) => member.id !== profile?.id)
+              .map((member) => member.name)
+              .join(', ')}
+          >
+            {here
+              .filter((member) => member.id !== profile?.id)
+              .slice(0, 4)
+              .map((member) => (
+                <span
+                  key={member.id}
+                  className="grid h-5 w-5 place-items-center rounded-full border border-ink-850 text-[7.5px] font-semibold text-white"
+                  style={{ background: member.color }}
+                >
+                  {initialsOf(member.name)}
+                </span>
+              ))}
+            {here.filter((member) => member.id !== profile?.id).length > 4 && (
+              <span className="grid h-5 w-5 place-items-center rounded-full border border-ink-850 bg-ink-800 text-[7.5px] font-semibold text-paper">
+                +{here.filter((member) => member.id !== profile?.id).length - 4}
+              </span>
+            )}
+          </div>
+        )}
+        {remoteTheme && (
+          <button
+            type="button"
+            onClick={loadRemoteChanges}
+            className="flex h-6 items-center gap-1 rounded-[3px] border border-accent/40 bg-accent/10 px-2 text-[10.5px] font-medium text-[#a8361f] transition-colors hover:bg-accent/15"
+            title="A teammate saved while you had unsaved edits. Load their version to catch up."
+          >
+            <RefreshCw className="h-3 w-3" /> Teammate changes · Load
+          </button>
+        )}
 
         <div className="ml-auto flex items-center gap-1">
           <div className="hidden items-center gap-0.5 rounded-[4px] border border-ink-700 bg-ink-850 px-0.5 min-[1320px]:flex">
@@ -374,6 +641,17 @@ export function StudioPage() {
             {playing ? <Pause className="h-3.5 w-3.5 text-live" /> : <Play className="h-3.5 w-3.5" />}
           </IconButton>
           <div className="mx-1 hidden h-4 w-px bg-ink-700 min-[1120px]:block" />
+          {role === 'owner' && (
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<Share2 className="h-3.5 w-3.5" />}
+              onClick={() => setShareOpen(true)}
+              className="hidden sm:inline-flex"
+            >
+              Share
+            </Button>
+          )}
           <Button size="sm" variant="secondary" icon={<Save className="h-3.5 w-3.5" />} onClick={() => void saveNow()} loading={saving} className="hidden sm:inline-flex">Save</Button>
           <Button size="sm" variant="outline" icon={<Eye className="h-3.5 w-3.5" />} onClick={() => setPreview(true)}>Preview</Button>
           <Button size="sm" variant="primary" icon={<ExternalLink className="h-3.5 w-3.5" />} onClick={() => navigate(`/packages?theme=${theme.id}`)}>Package</Button>
@@ -414,6 +692,9 @@ export function StudioPage() {
       </div>
 
       <PreviewOverlay open={preview} onClose={() => setPreview(false)} />
+      {role === 'owner' && (
+        <ShareThemeDialog theme={theme} open={shareOpen} onClose={() => setShareOpen(false)} />
+      )}
     </div>
   );
 }

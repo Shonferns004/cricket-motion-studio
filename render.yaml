@@ -30,6 +30,14 @@ services:
       # Supabase is briefly unreachable during a deploy.
       - key: STUDIO_DATA_DIR
         value: /var/data
+      # Team accounts: sign-in turns on whenever Supabase is configured.
+      - key: STUDIO_AUTH
+        value: "on"
+      - key: STUDIO_SIGNUP
+        value: open
+      # Set to the owner's email to pin adoption of pre-auth themes to them.
+      - key: STUDIO_OWNER_EMAIL
+        sync: false
       # Optional: image-to-theme vision provider.
       # - key: RECONSTRUCTION_PROVIDER
       #   value: opencode

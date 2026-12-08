@@ -50,6 +50,10 @@ function normalize(database: StudioDB): StudioDB {
   if (!database.templates) database.templates = [];
   if (!database.reconstructions) database.reconstructions = [];
   if (!database.rundowns) database.rundowns = [];
+  if (!database.profiles) database.profiles = [];
+  if (!database.themeOwners) database.themeOwners = [];
+  if (!database.themeMembers) database.themeMembers = [];
+  if (!database.themeInvites) database.themeInvites = [];
   if (!database.settings) database.settings = {};
   return database;
 }

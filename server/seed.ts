@@ -141,6 +141,10 @@ export function seedDB(): StudioDB {
     templates: [],
     reconstructions: [],
     rundowns: [],
+    profiles: [],
+    themeOwners: [],
+    themeMembers: [],
+    themeInvites: [],
     settings: {
       defaultThemeId: 'theme-neon-strike',
       defaultOutput: '1920x1080',

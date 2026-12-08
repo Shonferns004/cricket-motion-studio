@@ -21,6 +21,10 @@ export const COLLECTIONS = [
   'templates',
   'reconstructions',
   'rundowns',
+  'profiles',
+  'themeOwners',
+  'themeMembers',
+  'themeInvites',
 ] as const;
 
 export type Collection = (typeof COLLECTIONS)[number];
@@ -116,6 +120,10 @@ function emptyDB(): StudioDB {
     templates: [],
     reconstructions: [],
     rundowns: [],
+    profiles: [],
+    themeOwners: [],
+    themeMembers: [],
+    themeInvites: [],
     settings: {},
   };
 }

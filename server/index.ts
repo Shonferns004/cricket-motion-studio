@@ -14,6 +14,23 @@ import { applyBall, defaultMatchForTheme, STARTER_MATCHES } from '../src/domain/
 import { buildGraphic } from '../src/domain/graphics';
 import { GRAPHIC_KEYS } from '../src/domain/types';
 import { analyzeWithProvider, providerStatus } from './reconstruction';
+import { authConfig, authRequired, registerUser, requireUser, requestUser, syncAccount } from './auth';
+import {
+  accessMap,
+  canEdit,
+  canManage,
+  canView,
+  createThemeOwner,
+  deleteThemeAccess,
+  normalizeEmail,
+  profileFor,
+  removeInvite,
+  removeMember,
+  rosterFor,
+  shareTheme,
+  updateMemberRole,
+  visibleThemes,
+} from './collab';
 import type { Listing, MatchState, Purchase, ReconstructionSession, Review, Theme, ThemeVersion, UserTemplate } from '../src/domain/types';
 
 function loadLocalEnv() {
@@ -161,10 +178,64 @@ app.get('/api/supabase/status', async (_req, res) => {
   });
 });
 
-app.get('/api/bootstrap', (_req, res) => {
+app.get('/api/auth/config', (_req, res) => ok(res, authConfig()));
+
+app.post('/api/auth/register', async (req, res) => {
+  const result = await registerUser(req.body?.email, req.body?.password, req.body?.name);
+  if (!result.ok) return fail(res, 400, result.code ?? 'REGISTER_FAILED', result.message ?? 'Could not create the account.');
+  ok(res, { created: true });
+});
+
+/**
+ * OBS browser sources have no user session. An output URL is an unlisted link
+ * for one theme, so it stays public while studio reads require an account.
+ */
+app.get('/api/output/bootstrap/:ref?', (req, res) => {
   const db = getDB();
+  const ref = (req.params as Record<string, string | undefined>).ref;
+  const theme = ref
+    ? db.themes.find((entry) => entry.id === ref || entry.slug === ref)
+    : db.themes[0];
+  if (!theme) return fail(res, 404, 'THEME_NOT_FOUND', 'That output theme no longer exists.');
   ok(res, {
-    themes: db.themes.map(withBuiltIns),
+    theme: withBuiltIns(theme),
+    matches: db.matches,
+    settings: db.settings,
+  });
+});
+
+app.get('/api/output/theme/:id', (req, res) => {
+  const theme = getDB().themes.find((entry) => entry.id === req.params.id || entry.slug === req.params.id);
+  if (!theme) return fail(res, 404, 'THEME_NOT_FOUND', 'Theme not found.');
+  ok(res, withBuiltIns(theme));
+});
+
+// Everything below this line needs an account when Supabase Auth is enabled.
+app.use('/api', requireUser);
+
+app.post('/api/auth/sync', (req, res) => {
+  const user = requestUser(req);
+  if (!user) return fail(res, 401, 'AUTH_REQUIRED', 'Sign in to continue.');
+  const result = syncAccount(user);
+  publish('data:invalidate', { collections: ['profiles', 'themeOwners', 'themeMembers', 'themeInvites'] });
+  ok(res, result);
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const user = requestUser(req);
+  const profile = user ? profileFor(user) : null;
+  if (!profile) return fail(res, 401, 'AUTH_REQUIRED', 'Sign in to continue.');
+  ok(res, { profile, access: user ? accessMap(user) : {} });
+});
+
+app.get('/api/bootstrap', (req, res) => {
+  const db = getDB();
+  const user = requestUser(req);
+  if (!user) return fail(res, 401, 'AUTH_REQUIRED', 'Sign in to open the studio.');
+  ok(res, {
+    themes: visibleThemes(user).map(withBuiltIns),
+    themeAccess: accessMap(user),
+    me: profileFor(user),
     listings: db.listings,
     reviews: db.reviews,
     purchases: db.purchases,
@@ -182,15 +253,23 @@ app.get('/api/bootstrap', (_req, res) => {
 /* Themes                                                              */
 /* ------------------------------------------------------------------ */
 
-app.get('/api/themes', (_req, res) => ok(res, getDB().themes.map(withBuiltIns)));
+app.get('/api/themes', (req, res) => {
+  const user = requestUser(req);
+  if (!user) return fail(res, 401, 'AUTH_REQUIRED', 'Sign in to open the studio.');
+  ok(res, visibleThemes(user).map(withBuiltIns));
+});
 
 app.get('/api/themes/:id', (req, res) => {
+  const user = requestUser(req);
   const theme = getDB().themes.find((t) => t.id === req.params.id);
   if (!theme) return fail(res, 404, 'THEME_NOT_FOUND', `No theme with id ${req.params.id}.`);
+  if (!user || !canView(theme.id, user)) return fail(res, 403, 'NO_ACCESS', 'You do not have access to this theme.');
   ok(res, withBuiltIns(theme));
 });
 
 app.post('/api/themes', (req, res) => {
+  const user = requestUser(req);
+  if (!user) return fail(res, 401, 'AUTH_REQUIRED', 'Sign in to create a theme.');
   const body = req.body as Partial<Theme> & { presetArchetype?: Theme['archetype']; fresh?: boolean };
   let theme: Theme;
   if (body.graphics?.length && body.id) {
@@ -209,14 +288,22 @@ app.post('/api/themes', (req, res) => {
     theme = withBuiltIns(theme);
     theme.updatedAt = new Date().toISOString();
     mutate((db) => {
+      db.themes = db.themes.filter((entry) => entry.id !== theme.id);
       db.themes.unshift(theme);
     });
+    createThemeOwner(theme.id, user.id);
     publish('data:invalidate', { collections: ['themes'] });
   }
   ok(res, theme);
 });
 
 app.patch('/api/themes/:id', (req, res) => {
+  const user = requestUser(req);
+  const existing = getDB().themes.find((t) => t.id === req.params.id);
+  if (!existing) return fail(res, 404, 'THEME_NOT_FOUND', 'Theme not found.');
+  if (!user || !canEdit(existing.id, user)) {
+    return fail(res, 403, 'READ_ONLY', 'You have view-only access to this theme.');
+  }
   const result = mutate((db) => {
     const idx = db.themes.findIndex((t) => t.id === req.params.id);
     if (idx < 0) return null;
@@ -230,13 +317,26 @@ app.patch('/api/themes/:id', (req, res) => {
     return merged;
   });
   if (!result) return fail(res, 404, 'THEME_NOT_FOUND', 'Theme not found.');
-  io.to(`theme:${result.id}`).emit('theme:update', result);
-  // Supabase gets a compact invalidation; outputs refetch the full document.
-  publish('theme:update', { id: result.id, slug: result.slug, updatedAt: result.updatedAt });
+  // Compact socket payload: editors refetch through the authorised API instead
+  // of receiving a full theme document over an unauthenticated socket room.
+  const compact = {
+    id: result.id,
+    slug: result.slug,
+    updatedAt: result.updatedAt,
+    actor: { id: user.id, name: profileFor(user)?.name ?? 'Teammate' },
+  };
+  io.to(`theme:${result.id}`).emit('theme:update', compact);
+  publish('theme:update', compact);
   ok(res, result);
 });
 
 app.delete('/api/themes/:id', (req, res) => {
+  const user = requestUser(req);
+  const theme = getDB().themes.find((t) => t.id === req.params.id);
+  if (!theme) return fail(res, 404, 'THEME_NOT_FOUND', 'Theme not found.');
+  if (!user || !canManage(theme.id, user)) {
+    return fail(res, 403, 'OWNER_ONLY', 'Only the theme owner can delete it.');
+  }
   const removed = mutate((db) => {
     const idx = db.themes.findIndex((t) => t.id === req.params.id);
     if (idx < 0) return false;
@@ -246,29 +346,39 @@ app.delete('/api/themes/:id', (req, res) => {
     return true;
   });
   if (!removed) return fail(res, 404, 'THEME_NOT_FOUND', 'Theme not found.');
+  deleteThemeAccess(theme.id);
   publish('data:invalidate', { collections: ['themes', 'listings', 'versions'] });
   ok(res, { deleted: true });
 });
 
 app.post('/api/themes/:id/duplicate', (req, res) => {
+  const user = requestUser(req);
   const source = getDB().themes.find((t) => t.id === req.params.id);
   if (!source) return fail(res, 404, 'THEME_NOT_FOUND', 'Theme not found.');
+  if (!user || !canView(source.id, user)) return fail(res, 403, 'NO_ACCESS', 'You do not have access to this theme.');
   const copy = duplicateTheme(source, req.body?.name);
   mutate((db) => {
     db.themes.unshift(copy);
   });
+  createThemeOwner(copy.id, user.id);
   publish('data:invalidate', { collections: ['themes'] });
   ok(res, copy);
 });
 
 app.get('/api/themes/:id/versions', (req, res) => {
+  const user = requestUser(req);
+  const theme = getDB().themes.find((t) => t.id === req.params.id);
+  if (!theme) return fail(res, 404, 'THEME_NOT_FOUND', 'Theme not found.');
+  if (!user || !canView(theme.id, user)) return fail(res, 403, 'NO_ACCESS', 'You do not have access to this theme.');
   ok(res, getDB().versions.filter((v) => v.themeId === req.params.id));
 });
 
 app.post('/api/themes/:id/versions', (req, res) => {
+  const user = requestUser(req);
   const db = getDB();
   const theme = db.themes.find((t) => t.id === req.params.id);
   if (!theme) return fail(res, 404, 'THEME_NOT_FOUND', 'Theme not found.');
+  if (!user || !canEdit(theme.id, user)) return fail(res, 403, 'READ_ONLY', 'View-only access cannot create versions.');
   const version: ThemeVersion = {
     id: randomUUID(),
     themeId: theme.id,
@@ -284,6 +394,57 @@ app.post('/api/themes/:id/versions', (req, res) => {
   });
   publish('data:invalidate', { collections: ['versions', 'themes'] });
   ok(res, version);
+});
+
+/* ------------------------------------------------------------------ */
+/* Sharing                                                             */
+/* ------------------------------------------------------------------ */
+
+app.get('/api/themes/:id/members', (req, res) => {
+  const user = requestUser(req);
+  const theme = getDB().themes.find((t) => t.id === req.params.id);
+  if (!theme) return fail(res, 404, 'THEME_NOT_FOUND', 'Theme not found.');
+  if (!user || !canManage(theme.id, user)) return fail(res, 403, 'OWNER_ONLY', 'Only the theme owner can manage access.');
+  ok(res, rosterFor(theme.id));
+});
+
+app.post('/api/themes/:id/share', (req, res) => {
+  const user = requestUser(req);
+  if (!user) return fail(res, 401, 'AUTH_REQUIRED', 'Sign in to share.');
+  const result = shareTheme(req.params.id, user, String(req.body?.email ?? ''), String(req.body?.role ?? ''));
+  if (!result.ok) {
+    const status = result.code === 'THEME_NOT_FOUND' ? 404 : result.code === 'OWNER_ONLY' ? 403 : 400;
+    return fail(res, status, result.code, result.message);
+  }
+  publish('data:invalidate', { collections: ['themeMembers', 'themeInvites'] });
+  ok(res, result);
+});
+
+app.patch('/api/themes/:id/members/:userId', (req, res) => {
+  const user = requestUser(req);
+  if (!user) return fail(res, 401, 'AUTH_REQUIRED', 'Sign in to change access.');
+  const result = updateMemberRole(req.params.id, user, req.params.userId, String(req.body?.role ?? ''));
+  if (!result.ok) return fail(res, result.code === 'OWNER_ONLY' ? 403 : 400, result.code ?? 'UPDATE_FAILED', result.message ?? 'Could not update access.');
+  publish('data:invalidate', { collections: ['themeMembers'] });
+  ok(res, { updated: true });
+});
+
+app.delete('/api/themes/:id/members/:userId', (req, res) => {
+  const user = requestUser(req);
+  if (!user) return fail(res, 401, 'AUTH_REQUIRED', 'Sign in to change access.');
+  const result = removeMember(req.params.id, user, req.params.userId);
+  if (!result.ok) return fail(res, result.code === 'OWNER_ONLY' ? 403 : 400, result.code ?? 'REMOVE_FAILED', result.message ?? 'Could not remove access.');
+  publish('data:invalidate', { collections: ['themeMembers'] });
+  ok(res, { removed: true });
+});
+
+app.delete('/api/themes/:id/invites/:inviteId', (req, res) => {
+  const user = requestUser(req);
+  if (!user) return fail(res, 401, 'AUTH_REQUIRED', 'Sign in to change access.');
+  const result = removeInvite(req.params.id, user, req.params.inviteId);
+  if (!result.ok) return fail(res, result.code === 'OWNER_ONLY' ? 403 : 400, result.code ?? 'REMOVE_FAILED', result.message ?? 'Could not cancel the invite.');
+  publish('data:invalidate', { collections: ['themeInvites'] });
+  ok(res, { removed: true });
 });
 
 /* ------------------------------------------------------------------ */
@@ -304,8 +465,10 @@ app.get('/api/listings', (_req, res) => {
 
 app.post('/api/listings', (req, res) => {
   const db = getDB();
+  const user = requestUser(req);
   const theme = db.themes.find((t) => t.id === req.body?.themeId);
   if (!theme) return fail(res, 404, 'THEME_NOT_FOUND', 'Publish a theme that exists in the workspace.');
+  if (!user || !canEdit(theme.id, user)) return fail(res, 403, 'READ_ONLY', 'Only editors can publish this theme.');
   const validation = validateTheme(theme);
   if (!validation.ok) {
     return fail(res, 422, 'PACKAGE_INVALID', 'Theme failed validation. Fix errors before publishing.', validation.errors);
@@ -347,6 +510,10 @@ app.post('/api/listings', (req, res) => {
 });
 
 app.patch('/api/listings/:id', (req, res) => {
+  const user = requestUser(req);
+  const target = getDB().listings.find((l) => l.id === req.params.id);
+  if (!target) return fail(res, 404, 'LISTING_NOT_FOUND', 'Listing not found.');
+  if (!user || !canEdit(target.themeId, user)) return fail(res, 403, 'READ_ONLY', 'Only editors can change this listing.');
   const listing = mutate((db) => {
     const item = db.listings.find((l) => l.id === req.params.id);
     if (!item) return null;
@@ -739,7 +906,12 @@ app.get('/api/stats', (_req, res) => {
   });
 });
 
-app.post('/api/admin/reset', async (_req, res) => {
+app.post('/api/admin/reset', async (req, res) => {
+  const user = requestUser(req);
+  const ownerEmail = normalizeEmail(process.env.STUDIO_OWNER_EMAIL);
+  if (authRequired() && (!ownerEmail || normalizeEmail(user?.email) !== ownerEmail)) {
+    return fail(res, 403, 'OWNER_ONLY', 'Set STUDIO_OWNER_EMAIL and sign in as that account to reset the workspace.');
+  }
   await resetDB();
   publish('data:invalidate', { collections: ['all'] });
   ok(res, { reset: true });

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import gsap from 'gsap';
-import { useBootstrap, findTheme } from '@/hooks/useStudio';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 import { buildMatchView, defaultMatchForTheme } from '@/domain/match';
 import { eventPreview } from '@/domain/preview';
 import type { EntityPalette, MatchEvent, MatchState, Theme } from '@/domain/types';
@@ -137,7 +138,12 @@ function EventFX({ graphic, palette, nonce }: { graphic: string; palette: Entity
 export function OutputPage() {
   const { themeRef, graphicKey: routeGraphic } = useParams();
   const [params] = useSearchParams();
-  const { data } = useBootstrap();
+  const { data } = useQuery({
+    queryKey: ['output', themeRef ?? 'default'],
+    queryFn: () => api.outputBootstrap(themeRef),
+    retry: 1,
+    staleTime: 10_000,
+  });
   const [theme, setTheme] = useState<Theme | undefined>();
   const [match, setMatch] = useState<MatchState | undefined>();
   const [graphicKey, setGraphicKey] = useState(routeGraphic ?? params.get('graphic') ?? 'scoreboard');
@@ -165,7 +171,7 @@ export function OutputPage() {
 
   useEffect(() => {
     if (!data) return;
-    const found = findTheme(data, themeRef);
+    const found = data.theme;
     if (found) {
       setTheme(found);
       const matchId = params.get('match');
@@ -173,7 +179,7 @@ export function OutputPage() {
       setMatch(m);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, themeRef]);
+  }, [data]);
 
   useEffect(() => {
     if (!theme) return;

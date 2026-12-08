@@ -465,6 +465,64 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
               </div>
             </Section>
 
+            {single.type === 'this-over' && (
+              <Section title="This over">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Field label="Max balls">
+                    <NumberField
+                      value={single.over?.max ?? 6}
+                      min={1}
+                      max={10}
+                      onChange={(v) => patch({ over: { ...single.over, max: v } })}
+                    />
+                  </Field>
+                  <Field label="Chip size">
+                    <NumberField
+                      value={single.over?.size ?? 18}
+                      min={10}
+                      max={48}
+                      onChange={(v) => patch({ over: { ...single.over, size: v } })}
+                      suffix="px"
+                    />
+                  </Field>
+                  <Field label="Gap">
+                    <NumberField
+                      value={single.over?.gap ?? 7}
+                      min={0}
+                      max={24}
+                      onChange={(v) => patch({ over: { ...single.over, gap: v } })}
+                      suffix="px"
+                    />
+                  </Field>
+                  <Field label="Align">
+                    <Segmented
+                      value={single.over?.align ?? 'left'}
+                      onChange={(v) => patch({ over: { ...single.over, align: v as 'left' } })}
+                      options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }]}
+                    />
+                  </Field>
+                </div>
+                <div className="mt-2 flex items-center justify-between">
+                  <Switch
+                    label="Show label"
+                    checked={Boolean(single.over?.showLabel)}
+                    onChange={(v) => patch({ over: { ...single.over, showLabel: v } })}
+                  />
+                </div>
+                {single.over?.showLabel && (
+                  <Field label="Label">
+                    <Input
+                      value={single.over?.label ?? 'THIS OVER'}
+                      onChange={(e) => patch({ over: { ...single.over, label: e.target.value } })}
+                    />
+                  </Field>
+                )}
+                <p className="mt-2 rounded-[3px] border border-select/20 bg-select/5 px-1.5 py-1 text-[10.5px] leading-snug text-select/80">
+                  The editor shows sample balls. CrikApp/OBS replace them with the live over and hide the row at 0.0.
+                </p>
+              </Section>
+            )}
+
             {single.type === 'text' && (
               <Section title="Typography">
                 <div className="grid grid-cols-2 gap-1.5">
