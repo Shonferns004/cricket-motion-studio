@@ -769,6 +769,7 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
               onTime={setPlayhead}
               onComplete={() => setPlaying(false)}
               selectedIds={selectedIds}
+              palette={theme.palette}
             />
 
             {showSafeAreas && (

@@ -88,7 +88,7 @@ function PreviewOverlay({ open, onClose }: { open: boolean; onClose: () => void 
           <BroadcastBackdrop />
         </div>
         <div className="relative w-full max-w-[1600px]">
-          <ScaledStage graphic={graphic} data={previewView} playing={playing} loop={false} mode="preview" playKey={key} onComplete={() => setPlaying(false)} />
+          <ScaledStage graphic={graphic} data={previewView} playing={playing} loop={false} mode="preview" playKey={key} onComplete={() => setPlaying(false)} palette={theme.palette} />
         </div>
         <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-4 rounded-[4px] border border-white/10 bg-black/50 px-3 py-1.5 text-[12px] uppercase tracking-[0.1em] text-white/60">
           <span>Safe area on</span>

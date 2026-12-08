@@ -210,11 +210,12 @@ function ThisOverRow({ el, ctx }: { el: SceneElement; ctx: RenderCtx }) {
   const gap = Math.max(0, Math.min(24, Math.round(cfg.gap ?? 6)));
   const shown = balls.slice(-max);
   const align = cfg.align ?? 'left';
-  const accent = resolveColor(cfg.boundaryColor, ctx.data) || ctx.palette?.accent || '#cf4324';
-  const wicket = resolveColor(cfg.wicketColor, ctx.data) || '#c81d33';
-  const extra = resolveColor(cfg.extraColor, ctx.data) || '#e8a317';
-  const chipColor = resolveColor(cfg.chipColor, ctx.data) || 'rgba(255,255,255,0.12)';
-  const chipInk = resolveColor(cfg.chipInk, ctx.data) || '#ffffff';
+  const pick = (value: string | undefined, fallback: string) => (value ? resolveColor(value, ctx.data) : fallback);
+  const accent = pick(cfg.boundaryColor, ctx.palette?.accent ?? '#cf4324');
+  const wicket = pick(cfg.wicketColor, '#c81d33');
+  const extra = pick(cfg.extraColor, '#e8a317');
+  const chipColor = pick(cfg.chipColor, 'rgba(255,255,255,0.12)');
+  const chipInk = pick(cfg.chipInk, '#ffffff');
 
   const classify = (ball: string) => {
     if (/^w$/i.test(ball)) return 'wicket';
@@ -239,8 +240,7 @@ function ThisOverRow({ el, ctx }: { el: SceneElement; ctx: RenderCtx }) {
             fontWeight: 600,
             letterSpacing: '0.14em',
             textTransform: 'uppercase',
-            color: resolveColor(ctx.palette?.muted, ctx.data) || 'rgba(255,255,255,0.58)',
-            whiteSpace: 'nowrap',
+            color: ctx.palette?.muted ? resolveColor(ctx.palette.muted, ctx.data) : 'rgba(255,255,255,0.58)',            whiteSpace: 'nowrap',
           }}
         >
           {cfg.label || 'THIS OVER'}

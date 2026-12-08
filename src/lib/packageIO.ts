@@ -79,6 +79,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     milestone: { type: 'MILESTONE', title: 'MILESTONE', subtitle: 'A knock to remember', detail: 'Fifty · 38 balls', kicker: 'MILESTONE UNLOCKED' }
   };
   let CURRENT_VIEW = VIEW;
+  let LIVE_VIEW = null;
   const params = new URLSearchParams(location.search);
   let currentKey = params.get('graphic') || 'scoreboard';
   let started = performance.now();
@@ -208,7 +209,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     if (name && name.indexOf('steps') === 0) return Math.ceil(t * 4) / 4;
     return 1 - Math.pow(1 - t, 2);
   };
-  const sample = (track, time) => {
+  const sample = (track, time, base) => {
     const f = track.keyframes.slice().sort((a, b) => a.time - b.time);
     if (!f.length) return null;
     if (time <= f[0].time) return f[0].props;
@@ -218,11 +219,17 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     const raw = (time - a.time) / Math.max(.0001, b.time - a.time);
     const e = ease(b.easing, raw);
     const out = {};
+    const fallback = (k) => {
+      if (k === 'opacity' || k === 'scale') return 1;
+      if (k === 'blur') return 0;
+      if (base && base[k] != null) return base[k];
+      return 0;
+    };
     ['x','y','w','h','rotation','scale','opacity','blur'].forEach(k => {
       const av = a.props[k], bv = b.props[k];
       if (av == null && bv == null) return;
-      const s = av == null ? (k === 'opacity' || k === 'scale' ? 1 : 0) : av;
-      const en = bv == null ? s : bv;
+      const s = av == null ? fallback(k) : av;
+      const en = bv == null ? fallback(k) : bv;
       out[k] = s + (en - s) * e;
     });
     return out;
@@ -415,7 +422,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   function build(key) {
     graphic = THEME.graphics.find(g => g.key === key) || THEME.graphics[0];
     if (!graphic) return;
-    CURRENT_VIEW = VIEW;
+    CURRENT_VIEW = LIVE_VIEW || VIEW;
     if (graphic.key.indexOf('event-') === 0) {
       const copy = EVENT_COPY[graphic.key.replace('event-', '')];
       if (copy) CURRENT_VIEW = Object.assign({}, VIEW, { event: Object.assign({}, VIEW.event, copy) });
@@ -451,7 +458,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
       }
       node.style.display = '';
       const track = anims[el.id];
-      let anim = track ? sample(track, time) : null;
+      let anim = track ? sample(track, time, el) : null;
       if (!track && time < EASE_IN) {
         const p = Math.min(1, time / EASE_IN);
         anim = { opacity: p, y: el.y + (1 - p) * 24 };
@@ -511,7 +518,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   fit();
   apply(play ? 0 : maxTime);
   requestAnimationFrame(tick);
-  window.CMS_RENDERER = { show: (k) => { currentKey = k; build(k); }, replay: () => { started = performance.now(); }, update: (v) => { CURRENT_VIEW = v; build(currentKey); }, theme: THEME, view: VIEW };
+  window.CMS_RENDERER = { show: (k) => { currentKey = k; build(k); }, replay: () => { started = performance.now(); }, update: (v) => { LIVE_VIEW = v; CURRENT_VIEW = v; build(currentKey); }, theme: THEME, view: VIEW };
 })();
 `;
 }

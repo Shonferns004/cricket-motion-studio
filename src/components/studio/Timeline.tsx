@@ -7,15 +7,10 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Diamond,
-  Eye,
-  EyeOff,
-  Lock,
   Minus,
   MousePointer2,
   Pause,
   Play,
-  Plus,
-  Unlock,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -25,8 +20,8 @@ import { Button, IconButton, NumberField, Select, toast } from '@/components/ui'
 import { cn, timecode } from '@/lib/utils';
 import { graphicDuration } from '@/domain/animations';
 
-const ROW_H = 38;
-const LABEL_W = 236;
+const ROW_H = 32;
+const LABEL_W = 210;
 const SNAP = 20; // 1/20s
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -78,8 +73,6 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
   const timelineZoom = useEditor((s) => s.timelineZoom);
   const setTimelineZoom = useEditor((s) => s.setTimelineZoom);
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
-  const toggleVisibility = useEditor((s) => s.toggleVisibility);
-  const toggleLock = useEditor((s) => s.toggleLock);
 
   const duration = graphicDuration(graphic);
   const width = Math.max(720, Math.round(duration * 128 * timelineZoom));
@@ -128,6 +121,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
   };
 
   const dragKey = (e: React.PointerEvent, track: AnimationTrack, kfId: string) => {
+    e.preventDefault();
     e.stopPropagation();
     const target = e.currentTarget as HTMLElement;
     const row = target.closest('[data-track-row]') as HTMLElement;
@@ -150,6 +144,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
 
   const moveClip = (e: React.PointerEvent, el: SceneElement, track: AnimationTrack | undefined, start: number, end: number) => {
     if (e.button !== 0) return;
+    e.preventDefault();
     e.stopPropagation();
     select([el.id]);
     beginHistory();
@@ -186,6 +181,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
 
   const trimClip = (e: React.PointerEvent, el: SceneElement, track: AnimationTrack | undefined, edge: 'left' | 'right', start: number, end: number) => {
     if (e.button !== 0) return;
+    e.preventDefault();
     e.stopPropagation();
     select([el.id]);
     beginHistory();
@@ -297,7 +293,11 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
         </div>
       </div>
 
-      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto">
+      <div
+        ref={scrollRef}
+        className="relative min-h-0 flex-1 select-none overflow-auto"
+        onDragStart={(e) => e.preventDefault()}
+      >
         <div
           style={{ width: LABEL_W + width, minHeight: '100%' }}
           className="relative"
@@ -306,7 +306,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
           }}
         >
           <div className="sticky top-0 z-30 flex h-7 border-b border-ink-700/80 bg-ink-900">
-            <div className="sticky left-0 z-40 flex w-[236px] shrink-0 items-center border-r border-ink-700/80 bg-ink-900 px-2 text-[11px] uppercase tracking-[0.08em] text-muted">
+            <div className="sticky left-0 z-40 flex w-[210px] shrink-0 items-center border-r border-ink-700/80 bg-ink-900 px-2 text-[11px] uppercase tracking-[0.08em] text-muted">
               Tracks
             </div>
             <div
@@ -348,42 +348,16 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
             const clipEnd = el.clip ? clamp(el.clip.end, 0, duration) : duration;
             const clipWidth = Math.max(hasClip ? 22 : 0, ((clipEnd - clipStart) / duration) * width);
             return (
-              <div key={el.id} className="group flex border-b border-ink-800/70" style={{ height: ROW_H }}>
+              <div key={el.id} className="flex border-b border-ink-800/70" style={{ height: ROW_H }}>
                 <div
                   className={cn(
-                    'sticky left-0 z-20 flex w-[236px] shrink-0 items-center gap-1 border-r border-ink-700/70 px-2 text-left text-[11px] transition-colors',
+                    'sticky left-0 z-20 flex w-[210px] shrink-0 items-center border-r border-ink-700/70 px-2 text-left text-[10.5px] transition-colors',
                     active ? 'bg-select/10 text-paper' : 'bg-ink-900 text-muted hover:bg-ink-850',
                   )}
                 >
                   <button onClick={() => select([el.id])} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
                     <span className="min-w-0 flex-1 truncate">{rowIndex + 1 < 10 ? '0' : ''}{rowIndex + 1} {el.name}</span>
-                    {track && <span className="rounded-[3px] bg-ink-800 px-1 py-0.5 text-[9px] tabular-nums text-muted">{track.keyframes.length}K</span>}
-                  </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); toggleVisibility(el.id); }}
-                    className={cn('rounded p-0.5 text-muted hover:bg-ink-700 hover:text-paper', el.visible ? 'opacity-0 group-hover:opacity-100' : 'text-select opacity-100')}
-                    title={el.visible ? 'Hide layer' : 'Show layer'}
-                  >
-                    {el.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                  </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); toggleLock(el.id); }}
-                    className={cn('rounded p-0.5 hover:bg-ink-700', el.locked ? 'text-select opacity-100' : 'text-muted opacity-0 hover:text-paper group-hover:opacity-100')}
-                    title={el.locked ? 'Unlock layer' : 'Lock layer'}
-                  >
-                    {el.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      select([el.id]);
-                      addKeyframe(el.id);
-                    }}
-                    className="rounded p-0.5 text-muted opacity-0 hover:bg-ink-700 hover:text-paper group-hover:opacity-100"
-                    title="Add keyframe at playhead"
-                  >
-                    <Plus className="h-2.5 w-2.5" />
                   </button>
                 </div>
 
@@ -410,8 +384,10 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
 
                   {hasClip && (
                     <div
+                      draggable={false}
+                      onDragStart={(e) => e.preventDefault()}
                       onPointerDown={(e) => moveClip(e, el, track, clipStart, clipEnd)}
-                      className={cn('group absolute top-[4px] z-10 h-[30px] cursor-grab overflow-hidden rounded-[5px] border border-white/60 transition-shadow active:cursor-grabbing', active ? 'ring-1 ring-white/60' : '')}
+                      className={cn('group absolute top-[3px] z-10 h-[26px] cursor-grab select-none overflow-hidden rounded-[5px] border border-white/60 transition-shadow active:cursor-grabbing', active ? 'ring-1 ring-white/60' : '')}
                       style={{
                         left: (clipStart / duration) * width,
                         width: clipWidth,
@@ -459,7 +435,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
                               setPlayhead(k.time);
                             }}
                             className={cn(
-                              'absolute bottom-[3px] z-20 h-2 w-2 -translate-x-1/2 rotate-45 border',
+                              'absolute bottom-[2px] z-20 h-2 w-2 -translate-x-1/2 rotate-45 border',
                               isSel ? 'border-white bg-[#0b1220]' : 'border-white/80 bg-[#0b1220]',
                             )}
                             style={{ left: ((k.time - clipStart) / Math.max(0.01, clipEnd - clipStart)) * clipWidth }}
