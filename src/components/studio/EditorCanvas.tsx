@@ -15,8 +15,8 @@ import {
   Maximize,
   MousePointer2,
   Move,
-  PenTool,
   Pentagon,
+  Pencil,
   RotateCw,
   Shapes,
   Square,
@@ -63,7 +63,7 @@ interface Interaction {
   };
 }
 
-type DrawTool = 'text' | 'rect' | 'circle' | 'ellipse' | 'triangle' | 'polygon' | 'diamond' | 'star' | 'arrow' | 'path' | 'image';
+type DrawTool = 'text' | 'rect' | 'circle' | 'ellipse' | 'triangle' | 'polygon' | 'diamond' | 'star' | 'arrow' | 'image';
 type Tool = 'select' | 'hand' | DrawTool;
 
 const isDrawTool = (tool: Tool): tool is DrawTool => tool !== 'select' && tool !== 'hand';
@@ -138,7 +138,9 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
   const setPlayhead = useEditor((s) => s.setPlayhead);
   const setPlaying = useEditor((s) => s.setPlaying);
 
-  const selected = graphic.elements.filter((e) => selectedIds.includes(e.id));
+  const selected = graphic.elements.filter(
+    (e) => selectedIds.includes(e.id) && (!e.clip || (playhead >= e.clip.start - 0.0001 && playhead < e.clip.end - 0.0001)),
+  );
   const bbox = selected.length
     ? {
         x: Math.min(...selected.map((e) => e.x)),
@@ -663,7 +665,7 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
         // A click without a drag drops a sensible default-sized block at the pointer.
         const round = tool === 'circle' || tool === 'diamond' || tool === 'star';
         w = tool === 'text' ? 760 : tool === 'image' ? 400 : round ? 240 : tool === 'ellipse' ? 300 : 300;
-        h = tool === 'text' ? 100 : tool === 'image' ? 520 : tool === 'path' ? 220 : round ? 240 : tool === 'ellipse' ? 180 : tool === 'arrow' ? 160 : 200;
+        h = tool === 'text' ? 100 : tool === 'image' ? 520 : round ? 240 : tool === 'ellipse' ? 180 : tool === 'arrow' ? 160 : 200;
         x = clamp(start.x - w / 2, 0, Math.max(0, graphic.width - w));
         y = clamp(start.y - h / 2, 0, Math.max(0, graphic.height - h));
       } else {
@@ -1061,9 +1063,6 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
             </div>
           )}
         </div>
-        <IconButton label="Draw bezier path" active={tool === 'path'} onClick={() => setTool('path')}>
-          <PenTool className="h-3.5 w-3.5" />
-        </IconButton>
         <IconButton label="Draw image frame" active={tool === 'image'} onClick={() => setTool('image')}>
           <ImageIcon className="h-3.5 w-3.5" />
         </IconButton>
@@ -1137,6 +1136,22 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
           onPointerDown={(e) => e.stopPropagation()}
         >
           {[
+            {
+              label: 'Rename',
+              icon: Pencil,
+              run: () => {
+                const state = useEditor.getState();
+                const id = state.selectedIds[0];
+                if (!id) return;
+                store().select([id]);
+                requestAnimationFrame(() => {
+                  const input = document.querySelector<HTMLInputElement>('[data-layer-name-input]');
+                  input?.focus();
+                  input?.select();
+                });
+              },
+              key: 'F2',
+            },
             { label: 'Duplicate', icon: Copy, run: () => store().duplicateSelected(), key: 'Ctrl D' },
             { label: 'Copy style', icon: Copy, run: () => store().copyStyle(), key: 'Alt C' },
             { label: 'Paste style', icon: Copy, run: () => store().pasteStyle(), key: 'Alt V' },

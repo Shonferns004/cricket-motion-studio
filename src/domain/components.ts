@@ -133,22 +133,22 @@ export const BLOCKS: BlockDefinition[] = [
 export function primitiveBlock(kind: 'rect' | 'circle' | 'ellipse' | 'polygon' | 'triangle' | 'diamond' | 'star' | 'arrow' | 'line' | 'path', theme: Theme): SceneElement {
   fresh();
   const p = theme.palette;
-  const gradient = linear(135, [p.accent, 0], [p.accent2, 1]);
+  const fill = solid(p.accent);
   switch (kind) {
     case 'circle':
-      return circle('Circle', 860, 440, 220, linear(135, [p.accent, 0], [p.accent2, 1]), { style: { shadow: { x: 0, y: 20, blur: 50, spread: -10, color: 'rgba(0,0,0,0.5)' } } });
+      return circle('Circle', 860, 440, 220, fill, { style: { shadow: { x: 0, y: 20, blur: 50, spread: -10, color: 'rgba(0,0,0,0.5)' } } });
     case 'ellipse':
-      return ellipse('Ellipse', 820, 480, 300, 180, gradient, { style: { shadow: { x: 0, y: 20, blur: 50, spread: -10, color: 'rgba(0,0,0,0.5)' } } });
+      return ellipse('Ellipse', 820, 480, 300, 180, fill, { style: { shadow: { x: 0, y: 20, blur: 50, spread: -10, color: 'rgba(0,0,0,0.5)' } } });
     case 'polygon':
-      return polygon('Pentagon', 850, 410, 240, 230, gradient);
+      return polygon('Pentagon', 850, 410, 240, 230, fill);
     case 'triangle':
-      return triangle('Triangle', 880, 420, 220, 220, gradient);
+      return triangle('Triangle', 880, 420, 220, 220, fill);
     case 'diamond':
-      return polygon('Diamond', 800, 420, 260, 260, gradient, { clipPath: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)' });
+      return polygon('Diamond', 800, 420, 260, 260, fill, { clipPath: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)' });
     case 'star':
-      return polygon('Star', 780, 400, 300, 300, gradient, { clipPath: 'polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)' });
+      return polygon('Star', 780, 400, 300, 300, fill, { clipPath: 'polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)' });
     case 'arrow':
-      return polygon('Arrow', 800, 450, 300, 160, gradient, { clipPath: 'polygon(0 34%, 68% 34%, 68% 0, 100% 50%, 68% 100%, 68% 66%, 0 66%)' });
+      return polygon('Arrow', 800, 450, 300, 160, fill, { clipPath: 'polygon(0 34%, 68% 34%, 68% 0, 100% 50%, 68% 100%, 68% 66%, 0 66%)' });
     case 'line':
       return line('Line', 860, 540, 320, 4, p.accent);
     case 'path':
@@ -156,7 +156,7 @@ export function primitiveBlock(kind: 'rect' | 'circle' | 'ellipse' | 'polygon' |
         style: { fill: { type: 'solid', color: 'transparent' }, strokes: [{ id: 'bez', color: p.accent, width: 4 }] },
       });
     default:
-      return rect('Rectangle', 820, 430, 300, 200, linear(120, [rgba(p.accent, 0.9), 0], [rgba(p.accent2, 0.85), 1]), {
+      return rect('Rectangle', 820, 430, 300, 200, fill, {
         style: { radii: [8, 8, 8, 8], shadow: { x: 0, y: 20, blur: 44, spread: -8, color: 'rgba(0,0,0,0.55)' } },
       });
   }

@@ -236,6 +236,13 @@ export function StudioPage() {
         pasteStyle();
         return;
       }
+      if (e.key === 'F2') {
+        e.preventDefault();
+        const input = document.querySelector<HTMLInputElement>('[data-layer-name-input]');
+        input?.focus();
+        input?.select();
+        return;
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteSelected();

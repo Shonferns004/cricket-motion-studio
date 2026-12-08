@@ -9,7 +9,7 @@ import { Server as SocketServer } from 'socket.io';
 import { flush, flushRemote, getDB, initStore, mutate, persist, resetDB, storeInfo } from './store';
 import { ping as pingSupabase, pruneEvents, publish, supabaseEnv } from './supabase';
 import { validateManifest, validateTheme } from '../src/domain/packageSchema';
-import { createTheme, duplicateTheme } from '../src/domain/themes';
+import { createBlankCanvas, createTheme, duplicateTheme } from '../src/domain/themes';
 import { applyBall, defaultMatchForTheme, STARTER_MATCHES } from '../src/domain/match';
 import { buildGraphic } from '../src/domain/graphics';
 import { GRAPHIC_KEYS } from '../src/domain/types';
@@ -74,9 +74,14 @@ const fail = (res: express.Response, status: number, code: string, message: stri
  * components such as Replay appear without wiping the operator's work.
  */
 function withBuiltIns(theme: Theme): Theme {
-  // Fresh-start themes are intentionally empty. Only repair themes that were
-  // created from a full scaffold (or built-in starter theme).
-  if (theme.tags.includes('fresh')) return theme;
+  // Fresh-start themes are intentionally empty. Legacy fresh themes created
+  // before the blank-canvas change may contain only auto-added built-ins; clean
+  // those back to a single empty canvas.
+  if (theme.tags.includes('fresh')) {
+    const onlyBuiltIns = theme.graphics.length > 0 && theme.graphics.every((graphic) => (GRAPHIC_KEYS as readonly string[]).includes(graphic.key));
+    if (onlyBuiltIns) return { ...theme, graphics: [createBlankCanvas(theme)] };
+    return theme;
+  }
   const present = new Set(theme.graphics.map((graphic) => graphic.key));
   const missing = GRAPHIC_KEYS.filter((key) => !present.has(key));
   if (missing.length === 0) return theme;

@@ -133,7 +133,7 @@ export const FRESH_START = {
   fonts: { display: 'Barlow Condensed', body: 'Barlow', numeric: 'Barlow Condensed' } satisfies ThemeFonts,
 };
 
-function blankCanvas(theme: Theme): Graphic {
+export function createBlankCanvas(theme: Theme): Graphic {
   return {
     id: `graphic-${theme.id}-blank`,
     key: 'custom-blank',
@@ -221,7 +221,7 @@ export function createTheme(input: {
     updatedAt: new Date().toISOString(),
     coverColor: input.fresh ? FRESH_START.palette.accent : preset.coverColor,
   };
-  theme.graphics = input.fresh ? [blankCanvas(theme)] : buildAllGraphics(theme);
+  theme.graphics = input.fresh ? [createBlankCanvas(theme)] : buildAllGraphics(theme);
   return theme;
 }
 

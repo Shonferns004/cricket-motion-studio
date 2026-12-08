@@ -274,7 +274,27 @@ export const useEditor = create<EditorState>((set, get) => {
 
     setThemeMeta: (patch) => mutateTheme((t) => ({ ...t, ...patch })),
 
-    setFonts: (patch) => mutateTheme((t) => ({ ...t, fonts: { ...t.fonts, ...patch } })),
+    setFonts: (patch) =>
+      mutateTheme((t) => {
+        const keys = Object.keys(patch) as Array<keyof ThemeFonts>;
+        const mapElements = (elements: SceneElement[]): SceneElement[] =>
+          elements.map((el) => {
+            if (el.type !== 'text') return el.children ? { ...el, children: mapElements(el.children) } : el;
+            const current = el.style.fontFamily;
+            const role = keys.find((key) => !current || current === t.fonts[key]);
+            const nextFont = role ? patch[role] : undefined;
+            return {
+              ...el,
+              ...(nextFont ? { style: { ...el.style, fontFamily: nextFont } } : {}),
+              ...(el.children ? { children: mapElements(el.children) } : {}),
+            };
+          });
+        return {
+          ...t,
+          fonts: { ...t.fonts, ...patch },
+          graphics: t.graphics.map((graphic) => ({ ...graphic, elements: mapElements(graphic.elements) })),
+        };
+      }),
 
     setPaletteColor: (key, color) =>
       mutateTheme((t) => {

@@ -15,6 +15,7 @@ import {
   Lock,
   Minus,
   PenTool,
+  Pencil,
   Plus,
   RotateCcw,
   Save,
@@ -30,17 +31,17 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { Graphic, GraphicKey, SceneElement, Theme, UserTemplate } from '@/domain/types';
-import { GRAPHIC_KEYS, GRAPHIC_LABELS } from '@/domain/types';
+import { GRAPHIC_KEYS } from '@/domain/types';
 import { BLOCKS, primitiveBlock, typeBlock } from '@/domain/components';
 import { ANIMATION_PRESETS } from '@/domain/animations';
-import { buildGraphic, createBlankGraphic } from '@/domain/graphics';
+import { buildGraphic } from '@/domain/graphics';
 import { useEditor } from '@/store/editorStore';
 import { useBootstrap } from '@/hooks/useStudio';
 import { api } from '@/lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { cn, getStoredJSON, setStoredJSON, uid } from '@/lib/utils';
 import { Button, Field, Input, Modal, Select, toast } from '@/components/ui';
-import { image } from '@/domain/scene';
+import { image, rect, solid } from '@/domain/scene';
 
 type DockTab = 'layers' | 'components' | 'assets' | 'motion' | 'templates';
 
@@ -89,7 +90,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
   const [savedName, setSavedName] = useState('');
   const [savedComponents, setSavedComponents] = useState<SavedComponent[]>(() => getStoredJSON<SavedComponent[]>('cms:saved-components', []));
   const [templateOpen, setTemplateOpen] = useState(false);
-  const [sourceThemeId, setSourceThemeId] = useState('');
+  const [newTemplateName, setNewTemplateName] = useState('');
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [templateCategory, setTemplateCategory] = useState('Custom');
@@ -145,16 +146,37 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
     return clone;
   };
 
-  const addBlankTemplate = (width: number, height: number) => {
-    const label = `${width}×${height}`;
-    const blank = createBlankGraphic(theme, `Custom graphic ${label}`, width, height);
+  const addNamedTemplate = async () => {
+    const name = newTemplateName.trim();
+    if (!name) return;
+    const key = `custom-${Date.now().toString(36)}`;
+    const blank: Graphic = {
+      id: `graphic-${key}`,
+      key,
+      name,
+      category: 'Custom',
+      width: 1920,
+      height: 1080,
+      background: null,
+      elements: [rect('Background', 0, 0, 1920, 1080, solid(theme.palette.bg), { locked: true })],
+      animations: [],
+      duration: 4,
+      fps: 60,
+      preset: 'custom',
+      behavior: 'persistent',
+    };
     upsertGraphic(blank);
     setTemplateOpen(false);
-    toast('New canvas added', `${label} starter ready to design.`, 'ok');
+    setNewTemplateName('');
+    try {
+      await api.createTemplate({ name, category: 'Custom', graphic: structuredClone(blank), sourceThemeId: theme.id });
+      await qc.invalidateQueries({ queryKey: ['bootstrap'] });
+      toast('Template added', `${name} is in My Templates and ready to design.`, 'ok');
+    } catch (err) {
+      toast('Template added to this theme', err instanceof Error ? err.message : 'Could not save it to My Templates.', 'error');
+    }
   };
 
-  const otherThemes = (data?.themes ?? []).filter((t) => t.id !== theme.id);
-  const sourceTheme = otherThemes.find((t) => t.id === sourceThemeId) ?? otherThemes[0];
   const myTemplates = data?.templates ?? [];
 
   const insertUserTemplate = (template: UserTemplate) => {
@@ -371,6 +393,16 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
+                      setEditing(el.id);
+                    }}
+                    className="flex h-4 w-4 items-center justify-center text-muted opacity-0 hover:text-paper group-hover:opacity-100"
+                    title="Rename layer"
+                  >
+                    <Pencil className="h-2.5 w-2.5" />
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
                       toggleVisibility(el.id);
                     }}
                     className="flex h-4 w-4 items-center justify-center text-muted opacity-0 hover:text-paper group-hover:opacity-100"
@@ -472,7 +504,6 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                 ['triangle', Triangle, 'Triangle'],
                 ['polygon', Shapes, 'Polygon'],
                 ['line', Minus, 'Line'],
-                ['path', PenTool, 'Bezier'],
               ].map(([kind, Icon, label]) => {
                 const I = Icon as typeof Square;
                 return (
@@ -726,130 +757,29 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
 
       <Modal
         open={templateOpen}
-        onClose={() => setTemplateOpen(false)}
-        title="Add a template"
-        description="Start a new canvas, copy a starter layout, or bring a graphic in from another theme."
-        width="max-w-[780px]"
-        footer={<Button variant="ghost" onClick={() => setTemplateOpen(false)}>Close</Button>}
+        onClose={() => {
+          setTemplateOpen(false);
+          setNewTemplateName('');
+        }}
+        title="Add template"
+        description="Give it a name. A blank 1920×1080 template will be added and saved to My Templates."
+        width="max-w-[420px]"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setTemplateOpen(false)}>Cancel</Button>
+            <Button variant="primary" icon={<Plus className="h-3.5 w-3.5" />} onClick={addNamedTemplate} disabled={!newTemplateName.trim()}>Create template</Button>
+          </>
+        }
       >
-        <div className="space-y-5">
-          <section>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">My templates</h3>
-                <p className="mt-0.5 text-[11px] text-muted">Your own reusable broadcast graphics, available in every theme.</p>
-              </div>
-              <Button
-                size="xs"
-                variant="outline"
-                icon={<Save className="h-3 w-3" />}
-                onClick={() => {
-                  if (!graphic) return;
-                  setTemplateName(graphic.name);
-                  setTemplateCategory('Custom');
-                  setSaveTemplateOpen(true);
-                }}
-                disabled={!graphic}
-              >
-                Save current
-              </Button>
-            </div>
-            {myTemplates.length === 0 ? (
-              <div className="rounded-[6px] border border-dashed border-ink-600 bg-ink-900/50 px-3 py-3">
-                <p className="text-[12px] font-medium text-paper">Build your own template library</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-muted">Design a graphic in the studio, then save it. It becomes reusable across any theme and survives theme changes.</p>
-              </div>
-            ) : (
-              <div className="grid max-h-[150px] grid-cols-2 gap-1.5 overflow-y-auto pr-1">
-                {myTemplates.map((tpl) => (
-                  <div key={tpl.id} className="flex items-center gap-1.5 rounded-[4px] border border-ink-700 bg-ink-850 px-2 py-1.5">
-                    <button onClick={() => insertUserTemplate(tpl)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[12px] text-paper hover:text-accent">
-                      <LayoutTemplate className="h-3 w-3 shrink-0 text-select" />
-                      <span className="min-w-0 flex-1 truncate">{tpl.name}</span>
-                      <span className="text-[9px] uppercase tracking-[0.04em] text-muted">{tpl.category}</span>
-                    </button>
-                    <button onClick={() => void deleteUserTemplate(tpl)} className="text-muted hover:text-[#b42318]" title="Delete my template">
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">New canvases</h3>
-              <span className="text-[11px] text-muted">theme-matched starter · ready to design</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { w: 1920, h: 1080, label: 'Full HD', ratio: '16:9' },
-                { w: 1080, h: 1920, label: 'Vertical', ratio: '9:16' },
-                { w: 1080, h: 1080, label: 'Square', ratio: '1:1' },
-              ].map((item) => (
-                <button
-                  key={item.label}
-                  onClick={() => addBlankTemplate(item.w, item.h)}
-                  className="rounded-[6px] border border-ink-700 bg-ink-850 p-3 text-left transition-colors hover:border-accent/40 hover:bg-ink-800"
-                >
-                  <span className="flex h-14 items-center justify-center rounded-[3px] border border-ink-700 bg-ink-900">
-                    <span className="flex items-center justify-center border border-dashed border-ink-500" style={{ width: item.ratio === '9:16' ? 22 : item.ratio === '1:1' ? 38 : 62, height: item.ratio === '16:9' ? 35 : 38 }} />
-                  </span>
-                  <span className="mt-2 block text-[12px] font-medium text-paper">{item.label}</span>
-                  <span className="block text-[11px] text-muted">{item.w} × {item.h} · {item.ratio}</span>
-                </button>
-              ))}
-            </div>
-            <div className="mt-2 flex justify-end">
-              <Button size="xs" variant="outline" icon={<FilePlus2 className="h-3 w-3" />} onClick={() => { if (graphic) cloneAsTemplate(graphic); }} disabled={!graphic}>Copy current graphic</Button>
-            </div>
-          </section>
-
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">Starter layouts</h3>
-              <span className="text-[11px] text-muted">freshly generated from theme tokens</span>
-            </div>
-            <div className="grid max-h-[235px] grid-cols-2 gap-1.5 overflow-y-auto pr-1">
-              {GRAPHIC_KEYS.map((key) => (
-                <button
-                  key={key}
-                  onClick={() => cloneAsTemplate(buildGraphic(theme, key as GraphicKey))}
-                  className="flex items-center gap-2 rounded-[4px] border border-ink-700 bg-ink-850 px-2 py-1.5 text-left text-[12px] text-muted transition-colors hover:border-accent/40 hover:text-paper"
-                >
-                  <LayoutTemplate className="h-3 w-3 shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">{GRAPHIC_LABELS[key]}</span>
-                  <Plus className="h-3 w-3" />
-                </button>
-              ))}
-            </div>
-          </section>
-
-          {otherThemes.length > 0 && (
-            <section>
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">From another theme</h3>
-                <Select value={sourceTheme?.id ?? ''} onChange={(e) => setSourceThemeId(e.target.value)} className="h-7 w-[190px] text-[11px]">
-                  {otherThemes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </Select>
-              </div>
-              <div className="grid max-h-[155px] grid-cols-2 gap-1.5 overflow-y-auto pr-1">
-                {(sourceTheme?.graphics ?? []).slice(0, 18).map((g) => (
-                  <button
-                    key={g.key}
-                    onClick={() => cloneAsTemplate(g, sourceTheme?.name)}
-                    className="flex items-center gap-2 rounded-[4px] border border-ink-700 bg-ink-850 px-2 py-1.5 text-left text-[12px] text-muted transition-colors hover:border-accent/40 hover:text-paper"
-                  >
-                    <LayoutTemplate className="h-3 w-3 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{g.name}</span>
-                    <Plus className="h-3 w-3" />
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
+        <Field label="Template name">
+          <Input
+            autoFocus
+            value={newTemplateName}
+            onChange={(e) => setNewTemplateName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') addNamedTemplate(); }}
+            placeholder="e.g. Player reveal, Lower third"
+          />
+        </Field>
       </Modal>
 
       <Modal

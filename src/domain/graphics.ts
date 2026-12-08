@@ -1464,7 +1464,7 @@ export function createBlankGraphic(theme: Theme, name: string, width = 1920, hei
       },
     }),
     rect('Accent rule', pad, Math.round(height * 0.7), Math.round(width * 0.12), 6, solid(theme.palette.accent), { role: 'accent' }),
-    text('Title', pad, Math.round(height * 0.74), Math.round(width * 0.78), Math.round(titleSize * 1.25), 'CUSTOM GRAPHIC', {
+    text('Title', pad, Math.round(height * 0.74), Math.round(width * 0.78), Math.round(titleSize * 1.25), name.toUpperCase(), {
       family: theme.fonts.display,
       size: titleSize,
       weight: 700,

@@ -269,6 +269,9 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                 <input
                   value={single.name}
                   onChange={(e) => updateElement(single.id, { name: e.target.value })}
+                  data-layer-name-input
+                  title="Rename layer"
+                  placeholder="Layer name"
                   className="h-6 min-w-0 flex-1 rounded-[3px] border border-transparent bg-transparent px-1 text-[12px] font-medium text-paper outline-none hover:border-ink-700 focus:border-select/50 focus:bg-ink-850"
                 />
                 <IconButton label={single.visible ? 'Hide layer' : 'Show layer'} size="xs" onClick={() => toggleVisibility(single.id)}>
@@ -676,6 +679,9 @@ function ThemeInspector({
             </Field>
           ))}
         </div>
+        <p className="mt-2 text-[9px] leading-relaxed text-muted">
+          Display styles headlines and names, body styles labels and support copy, numeric styles scores and stats. Changing a role restyles text layers still using that role's font; layers with a custom font stay untouched.
+        </p>
       </Section>
       {graphic && (
         <Section title={`Graphic · ${graphic.name}`}>

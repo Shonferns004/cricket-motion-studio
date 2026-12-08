@@ -6,7 +6,6 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Copy,
   Diamond,
   Eye,
   EyeOff,
@@ -16,7 +15,6 @@ import {
   Pause,
   Play,
   Plus,
-  Trash2,
   Unlock,
   ZoomIn,
   ZoomOut,
@@ -28,25 +26,27 @@ import { cn, timecode } from '@/lib/utils';
 import { graphicDuration } from '@/domain/animations';
 
 const ROW_H = 38;
-const LABEL_W = 220;
+const LABEL_W = 236;
 const SNAP = 20; // 1/20s
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const snapTime = (time: number) => Math.round(time * SNAP) / SNAP;
 
-function clipColor(type: SceneElement['type']) {
-  switch (type) {
+function clipColor(el: SceneElement) {
+  if (el.role === 'panel' || el.role === 'background') return '#5b8cff';
+  if (el.role === 'accent' || el.role === 'line') return '#18b6c9';
+  switch (el.type) {
     case 'text':
-      return '#f0a33a';
+      return '#eaa43a';
     case 'image':
-      return '#42d392';
+      return '#3cc98b';
     case 'group':
-      return '#a78bfa';
+      return '#9b8afb';
     case 'path':
     case 'svg':
-      return '#2dd4bf';
+      return '#25b8a6';
     case 'mask':
-      return '#f472b6';
+      return '#e86fa8';
     default:
       return '#5b9dff';
   }
@@ -78,9 +78,6 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
   const timelineZoom = useEditor((s) => s.timelineZoom);
   const setTimelineZoom = useEditor((s) => s.setTimelineZoom);
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
-  const copyKeyframes = useEditor((s) => s.copyKeyframes);
-  const pasteKeyframes = useEditor((s) => s.pasteKeyframes);
-  const removeTracks = useEditor((s) => s.removeTracks);
   const toggleVisibility = useEditor((s) => s.toggleVisibility);
   const toggleLock = useEditor((s) => s.toggleLock);
 
@@ -90,10 +87,8 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
 
   const rows = useMemo(() => {
     if (showAll) return graphic.elements;
-    const byId = new Map(graphic.elements.map((e) => [e.id, e]));
-    const animated = graphic.animations.map((t) => byId.get(t.elementId)).filter(Boolean) as SceneElement[];
-    const extras = graphic.elements.filter((e) => selectedIds.includes(e.id) && !animated.some((a) => a.id === e.id));
-    return [...animated, ...extras];
+    const animated = new Set(graphic.animations.map((t) => t.elementId));
+    return graphic.elements.filter((e) => animated.has(e.id) || !!e.clip || selectedIds.includes(e.id));
   }, [graphic, showAll, selectedIds]);
 
   if (!expanded) {
@@ -290,15 +285,9 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
             <option value="">Preset…</option>
             {['broadcast-reveal', 'cinematic-reveal', 'mask-wipe', 'scale-pop', 'rotate-3d', 'light-sweep', 'spring-rise', 'six-explosion', 'wicket-drama'].map((id) => <option key={id} value={id}>{id.replace(/-/g, ' ')}</option>)}
           </Select>
-          <div className="hidden items-center gap-1 2xl:flex">
-            <IconButton label="Copy keys" size="xs" onClick={() => selectedIds[0] && copyKeyframes(selectedIds[0])}><Copy className="h-3 w-3" /></IconButton>
-            <IconButton label="Paste keys" size="xs" onClick={() => selectedIds[0] && pasteKeyframes(selectedIds[0])}><ChevronDown className="h-3 w-3" /></IconButton>
-            <IconButton label="Delete keys" size="xs" onClick={() => selectedIds.forEach((id) => removeTracks([id]))}><Trash2 className="h-3 w-3" /></IconButton>
-            <div className="mx-1 h-4 w-px bg-ink-700" />
-          </div>
-          <button onClick={() => setShowAll((v) => !v)} className={cn('hidden h-6 items-center gap-1 rounded-[3px] border px-1.5 text-[11px] uppercase tracking-[0.06em] 2xl:flex', showAll ? 'border-select/40 bg-select/10 text-select' : 'border-ink-700 text-muted hover:text-paper')}>
-            <MousePointer2 className="h-3 w-3" /> All layers
-          </button>
+          <IconButton label="Show all layers" size="xs" active={showAll} onClick={() => setShowAll((v) => !v)}>
+            <MousePointer2 className="h-3 w-3" />
+          </IconButton>
           <div className="hidden items-center gap-1 min-[1200px]:flex">
             <IconButton label="Timeline zoom out" size="xs" onClick={() => setTimelineZoom(timelineZoom - 0.25)}><ZoomOut className="h-3 w-3" /></IconButton>
             <span className="w-8 text-center text-[11px] tabular-nums text-muted">{Math.round(timelineZoom * 100)}%</span>
@@ -317,7 +306,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
           }}
         >
           <div className="sticky top-0 z-30 flex h-7 border-b border-ink-700/80 bg-ink-900">
-            <div className="sticky left-0 z-40 flex w-[220px] shrink-0 items-center border-r border-ink-700/80 bg-ink-900 px-2 text-[11px] uppercase tracking-[0.08em] text-muted">
+            <div className="sticky left-0 z-40 flex w-[236px] shrink-0 items-center border-r border-ink-700/80 bg-ink-900 px-2 text-[11px] uppercase tracking-[0.08em] text-muted">
               Tracks
             </div>
             <div
@@ -351,7 +340,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
           {rows.map((el, rowIndex) => {
             const track = graphic.animations.find((a) => a.elementId === el.id);
             const active = selectedIds.includes(el.id);
-            const color = clipColor(el.type);
+            const color = clipColor(el);
             const keyTimes = track ? track.keyframes.map((k) => k.time) : [];
             const animated = keyTimes.length >= 2;
             const hasClip = !!el.clip || animated;
@@ -359,28 +348,28 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
             const clipEnd = el.clip ? clamp(el.clip.end, 0, duration) : duration;
             const clipWidth = Math.max(hasClip ? 22 : 0, ((clipEnd - clipStart) / duration) * width);
             return (
-              <div key={el.id} className="flex border-b border-ink-800/70" style={{ height: ROW_H }}>
+              <div key={el.id} className="group flex border-b border-ink-800/70" style={{ height: ROW_H }}>
                 <div
                   className={cn(
-                    'sticky left-0 z-20 flex w-[220px] shrink-0 items-center gap-1 border-r border-ink-700/70 px-2 text-left text-[11px] transition-colors',
+                    'sticky left-0 z-20 flex w-[236px] shrink-0 items-center gap-1 border-r border-ink-700/70 px-2 text-left text-[11px] transition-colors',
                     active ? 'bg-select/10 text-paper' : 'bg-ink-900 text-muted hover:bg-ink-850',
                   )}
                 >
                   <button onClick={() => select([el.id])} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
                     <span className="min-w-0 flex-1 truncate">{rowIndex + 1 < 10 ? '0' : ''}{rowIndex + 1} {el.name}</span>
-                    {track && <span className="text-[10px] tabular-nums text-muted">{track.keyframes.length}</span>}
+                    {track && <span className="rounded-[3px] bg-ink-800 px-1 py-0.5 text-[9px] tabular-nums text-muted">{track.keyframes.length}K</span>}
                   </button>
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleVisibility(el.id); }}
-                    className="rounded p-0.5 text-muted hover:bg-ink-700 hover:text-paper"
+                    className={cn('rounded p-0.5 text-muted hover:bg-ink-700 hover:text-paper', el.visible ? 'opacity-0 group-hover:opacity-100' : 'text-select opacity-100')}
                     title={el.visible ? 'Hide layer' : 'Show layer'}
                   >
                     {el.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
                   </button>
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleLock(el.id); }}
-                    className={cn('rounded p-0.5 hover:bg-ink-700', el.locked ? 'text-select' : 'text-muted hover:text-paper')}
+                    className={cn('rounded p-0.5 hover:bg-ink-700', el.locked ? 'text-select opacity-100' : 'text-muted opacity-0 hover:text-paper group-hover:opacity-100')}
                     title={el.locked ? 'Unlock layer' : 'Lock layer'}
                   >
                     {el.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
@@ -391,7 +380,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
                       select([el.id]);
                       addKeyframe(el.id);
                     }}
-                    className="rounded p-0.5 text-muted hover:bg-ink-700 hover:text-paper"
+                    className="rounded p-0.5 text-muted opacity-0 hover:bg-ink-700 hover:text-paper group-hover:opacity-100"
                     title="Add keyframe at playhead"
                   >
                     <Plus className="h-2.5 w-2.5" />
@@ -400,7 +389,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
 
                 <div
                   data-track-row
-                  className={cn('relative border-l border-ink-800/60 timeline-grid', active && 'bg-select/[0.035]')}
+                  className={cn('relative border-l border-ink-800/60 timeline-grid', active && 'bg-select/[0.035]', rowIndex % 2 === 1 && 'bg-ink-850/20')}
                   style={{ width }}
                   onPointerDown={(e) => {
                     if (e.button !== 0) return;
@@ -422,43 +411,37 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
                   {hasClip && (
                     <div
                       onPointerDown={(e) => moveClip(e, el, track, clipStart, clipEnd)}
-                      className={cn('group absolute top-[4px] z-10 h-[30px] cursor-grab overflow-hidden rounded-[5px] border border-white/55 transition-shadow active:cursor-grabbing', active ? 'ring-1 ring-white/50' : '')}
+                      className={cn('group absolute top-[4px] z-10 h-[30px] cursor-grab overflow-hidden rounded-[5px] border border-white/60 transition-shadow active:cursor-grabbing', active ? 'ring-1 ring-white/60' : '')}
                       style={{
                         left: (clipStart / duration) * width,
                         width: clipWidth,
-                        background: `linear-gradient(180deg, ${color}d9, ${color}a8)`,
-                        boxShadow: active ? `0 0 0 1px ${color}66, 0 4px 12px rgba(0,0,0,0.35)` : '0 2px 8px rgba(0,0,0,0.3)',
+                        background: `linear-gradient(180deg, ${color}e6, ${color}bf)`,
+                        boxShadow: active ? `0 0 0 1px ${color}55, 0 5px 14px rgba(0,0,0,0.28)` : '0 2px 7px rgba(0,0,0,0.2)',
                       }}
                       title={`${el.name} · ${clipStart.toFixed(2)}s → ${clipEnd.toFixed(2)}s`}
                     >
-                      <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-white/15" />
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-black/5" />
+                      <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-white/20" />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-black/[0.06]" />
+                      <div className="pointer-events-none absolute inset-y-[7px] left-[4px] w-[2px] rounded-full bg-white/50" />
+                      <div className="pointer-events-none absolute inset-y-[7px] right-[4px] w-[2px] rounded-full bg-white/50" />
 
-                      {/* black trim triangles, like CapCut */}
-                      <div className="pointer-events-none absolute inset-y-0 left-0 w-[13px]" aria-hidden>
-                        <div className="absolute inset-y-[7px] left-0 w-[7px] bg-[#0b1220]" style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }} />
-                      </div>
-                      <div className="pointer-events-none absolute inset-y-0 right-0 w-[13px]" aria-hidden>
-                        <div className="absolute inset-y-[7px] right-0 w-[7px] bg-[#0b1220]" style={{ clipPath: 'polygon(100% 0, 0 50%, 100% 100%)' }} />
-                      </div>
-
-                      <div className="relative flex h-full items-center gap-1.5 pl-4 pr-4">
+                      <div className="relative flex h-full items-center gap-1.5 pl-3 pr-3">
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/95" />
                         <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.35)]">{el.name}</span>
-                        <span className="shrink-0 text-[9px] font-medium tabular-nums text-white/85">{(clipEnd - clipStart).toFixed(1)}s</span>
+                        <span className={cn('shrink-0 rounded-[3px] bg-black/15 px-1.5 py-0.5 text-[9px] font-medium tabular-nums text-white/90 transition-opacity', active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>{(clipEnd - clipStart).toFixed(1)}s</span>
                       </div>
 
                       {/* trim edges */}
                       <div
                         data-clip-handle
                         onPointerDown={(e) => trimClip(e, el, track, 'left', clipStart, clipEnd)}
-                        className="absolute inset-y-0 left-0 w-[9px] cursor-ew-resize bg-white/0 hover:bg-white/25"
+                        className="absolute inset-y-0 left-0 w-[9px] cursor-ew-resize bg-white/0 hover:bg-white/20"
                         title="Trim start"
                       />
                       <div
                         data-clip-handle
                         onPointerDown={(e) => trimClip(e, el, track, 'right', clipStart, clipEnd)}
-                        className="absolute inset-y-0 right-0 w-[9px] cursor-ew-resize bg-white/0 hover:bg-white/25"
+                        className="absolute inset-y-0 right-0 w-[9px] cursor-ew-resize bg-white/0 hover:bg-white/20"
                         title="Trim end"
                       />
 
@@ -476,8 +459,8 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
                               setPlayhead(k.time);
                             }}
                             className={cn(
-                              'absolute top-1/2 z-20 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border',
-                              isSel ? 'border-white bg-[#0b1220]' : 'border-white/70 bg-[#0b1220]',
+                              'absolute bottom-[3px] z-20 h-2 w-2 -translate-x-1/2 rotate-45 border',
+                              isSel ? 'border-white bg-[#0b1220]' : 'border-white/80 bg-[#0b1220]',
                             )}
                             style={{ left: ((k.time - clipStart) / Math.max(0.01, clipEnd - clipStart)) * clipWidth }}
                             title={`${k.time.toFixed(2)}s · ${k.easing}`}
