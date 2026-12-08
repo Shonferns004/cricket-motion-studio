@@ -402,6 +402,10 @@ export function buildMatchView(match: MatchState): MatchView {
     },
     batter: batter(striker, strikerP),
     nonStriker: batter(nonStriker, nonStrikerP),
+    rowBatters: [striker, nonStriker]
+      .filter((b): b is BatterState => Boolean(b))
+      .sort((a, b) => current.batters.indexOf(a) - current.batters.indexOf(b))
+      .map((b) => batter(b, playerById(match, b.playerId))),
     bowler: {
       name: bowlerP?.name ?? '—',
       short: bowlerP?.shortName ?? '—',
@@ -456,7 +460,14 @@ export function buildMatchView(match: MatchState): MatchView {
     score: {
       home: `${homeInn?.runs ?? 0}/${homeInn?.wickets ?? 0}`,
       away: `${awayInn?.runs ?? 0}/${awayInn?.wickets ?? 0}`,
+      runs: current.runs,
+      wickets: current.wickets,
       overs: oversText(current.balls),
+      runRate: rr.toFixed(2),
+      target: target ?? '',
+      required: required ?? '',
+      ballsRemaining,
+      wicketsLeft: Math.max(0, 10 - current.wickets),
     },
   };
 }
