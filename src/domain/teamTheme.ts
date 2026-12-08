@@ -228,6 +228,7 @@ function remapPaint(paint: Paint | null | undefined, map: Map<string, string>): 
 }
 
 function remapElement(element: SceneElement, map: Map<string, string>): SceneElement {
+  if (element.dynamicColor === false) return element;
   const style = element.style;
   return {
     ...element,

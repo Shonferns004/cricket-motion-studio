@@ -15,6 +15,7 @@ import {
   Layers,
   Link2,
   Lock,
+  Play,
   Plus,
   RotateCcw,
   Sparkles,
@@ -107,6 +108,7 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
   const updateKeyframe = useEditor((s) => s.updateKeyframe);
   const deleteKeyframe = useEditor((s) => s.deleteKeyframe);
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
+  const requestPreview = useEditor((s) => s.requestPreview);
   const setGraphicDuration = useEditor((s) => s.setGraphicDuration);
   const setGraphicBehavior = useEditor((s) => s.setGraphicBehavior);
   const setFps = useEditor((s) => s.setFps);
@@ -356,6 +358,14 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                   </div>
                 )}
 
+                <div className="flex items-center justify-between rounded-[4px] border border-ink-700 bg-ink-850 px-2 py-1.5">
+                  <div>
+                    <p className="text-[12px] font-medium text-paper">Dynamic team colour</p>
+                    <p className="text-[9px] leading-snug text-muted">Off keeps this layer's palette colours fixed in live output.</p>
+                  </div>
+                  <Switch checked={single.dynamicColor !== false} onChange={(v) => patch({ dynamicColor: v })} />
+                </div>
+
                 <div className="flex items-center justify-between pt-1">
                   <span className="text-[12px] uppercase tracking-[0.08em] text-muted">Corner radius</span>
                   <button onClick={() => setRadiiLinked((v) => !v)} className="flex items-center gap-1 text-[12px] text-muted hover:text-paper" title={radiiLinked ? 'Independent corners' : 'Link corners'}>
@@ -465,6 +475,42 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
               </div>
             </Section>
 
+            <Section title="Visibility">
+              <Field label="Show only if" hint="data path">
+                <Input
+                  value={single.showIf ?? ''}
+                  placeholder="batter.onStrike"
+                  list="show-if-paths"
+                  onChange={(e) => patch({ showIf: e.target.value.trim() || undefined })}
+                  className="font-mono text-[12px]"
+                />
+                <datalist id="show-if-paths">
+                  <option value="batter.onStrike" />
+                  <option value="nonStriker.onStrike" />
+                  <option value="match.target" />
+                  <option value="batting.team" />
+                  <option value="bowling.team" />
+                </datalist>
+              </Field>
+              <p className="mt-1 text-[9px] leading-relaxed text-muted">
+                Each layer checks this path independently. Two arrows both set to <code className="text-select">batter.onStrike</code> will both show — keep the condition on the striker arrow and delete the duplicate, or set the other to <code className="text-select">nonStriker.onStrike</code>.
+              </p>
+              <Field label="On value change" hint="live text">
+                <Select
+                  value={single.liveAnim ?? 'none'}
+                  onChange={(e) => patch({ liveAnim: e.target.value as 'none' | 'flash' | 'pop' })}
+                >
+                  <option value="none">None</option>
+                  <option value="pop">Pop</option>
+                  <option value="flash">Flash</option>
+                </Select>
+              </Field>
+              <p className="mt-2 text-[10.5px] leading-snug text-muted">
+                Hides the layer when the value is false, 0 or empty. For the striker triangle use <span className="font-mono">batter.onStrike</span>.
+                On value change animates only when this layer's resolved text actually changes.
+              </p>
+            </Section>
+
             {single.type === 'this-over' && (
               <Section title="This over">
                 <div className="grid grid-cols-2 gap-1.5">
@@ -517,6 +563,38 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                     />
                   </Field>
                 )}
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <Field label="Chip fill">
+                    <ColorField
+                      value={single.over?.chipColor ?? '#C6CACC'}
+                      onChange={(chipColor) => patch({ over: { ...single.over, chipColor } })}
+                    />
+                  </Field>
+                  <Field label="Chip text">
+                    <ColorField
+                      value={single.over?.chipInk ?? '#1B1E20'}
+                      onChange={(chipInk) => patch({ over: { ...single.over, chipInk } })}
+                    />
+                  </Field>
+                  <Field label="Boundary">
+                    <ColorField
+                      value={single.over?.boundaryColor ?? '#F0A93C'}
+                      onChange={(boundaryColor) => patch({ over: { ...single.over, boundaryColor } })}
+                    />
+                  </Field>
+                  <Field label="Wicket">
+                    <ColorField
+                      value={single.over?.wicketColor ?? '#C4544F'}
+                      onChange={(wicketColor) => patch({ over: { ...single.over, wicketColor } })}
+                    />
+                  </Field>
+                  <Field label="Extra" className="col-span-2">
+                    <ColorField
+                      value={single.over?.extraColor ?? '#E8A317'}
+                      onChange={(extraColor) => patch({ over: { ...single.over, extraColor } })}
+                    />
+                  </Field>
+                </div>
                 <p className="mt-2 rounded-[3px] border border-select/20 bg-select/5 px-1.5 py-1 text-[10.5px] leading-snug text-select/80">
                   The editor shows sample balls. CrikApp/OBS replace them with the live over and hide the row at 0.0.
                 </p>
@@ -620,6 +698,16 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                     {ANIMATION_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </Select>
                 </div>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  icon={<Play className="h-3 w-3" />}
+                  disabled={!track}
+                  onClick={() => requestPreview([single.id])}
+                  className="w-full"
+                >
+                  Preview motion
+                </Button>
                 {track ? (
                   <div className="space-y-1">
                     {[...track.keyframes].sort((a, b) => a.time - b.time).map((k) => (

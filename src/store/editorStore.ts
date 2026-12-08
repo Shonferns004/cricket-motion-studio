@@ -40,6 +40,7 @@ export interface EditorState {
   keyframeClipboard: Keyframe[] | null;
   timelineZoom: number;
   expandedTracks: boolean;
+  previewRequest: { ids: string[]; nonce: number } | null;
 
   loadTheme: (theme: Theme, graphicKey?: string) => void;
   applyRemoteTheme: (theme: Theme) => void;
@@ -91,6 +92,7 @@ export interface EditorState {
   updateKeyframe: (trackId: string, keyframeId: string, patch: Partial<Keyframe>) => void;
   deleteKeyframe: (trackId: string, keyframeId: string) => void;
   applyAnimationPreset: (presetId: string, targetId?: string) => void;
+  requestPreview: (ids: string[]) => void;
   applyInOut: (presetId?: string) => void;
   applyOutro: () => void;
   removeTracks: (elementIds: string[]) => void;
@@ -237,6 +239,7 @@ export const useEditor = create<EditorState>((set, get) => {
     playhead: 0,
     playing: false,
     loop: false,
+    previewRequest: null,
     styleClipboard: null,
     elementClipboard: null,
     keyframeClipboard: null,
@@ -285,8 +288,8 @@ export const useEditor = create<EditorState>((set, get) => {
         playhead: active ? Math.min(state.playhead, graphicDuration(active)) : state.playhead,
         savedAt: incoming.updatedAt,
         dirty: false,
-        past: [],
-        future: [],
+        // Keep the local undo/redo stacks. Autosave and teammate sync must not
+        // wipe the editor history, otherwise Ctrl+Z silently stops working.
       });
     },
 
@@ -791,6 +794,12 @@ export const useEditor = create<EditorState>((set, get) => {
       });
       mutateGraphic((gr) => ({ ...gr, animations: next, duration: Math.max(gr.duration, preset.duration + 0.6 + ids.length * 0.07) }));
       set({ selectedIds: ids, loop: false });
+      get().requestPreview(ids);
+    },
+
+    requestPreview: (ids) => {
+      if (!ids.length) return;
+      set((s) => ({ previewRequest: { ids, nonce: (s.previewRequest?.nonce ?? 0) + 1 } }));
     },
 
     applyInOut: (presetId = 'broadcast-reveal') => {

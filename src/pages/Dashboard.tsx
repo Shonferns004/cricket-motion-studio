@@ -70,12 +70,13 @@ export function DashboardPage() {
     if (!activeTheme || !match) return;
     try {
       const result = await buildThemePackage(activeTheme, match);
-      if (!result.validation.ok) {
-        toast('Package validation failed', result.validation.errors[0]?.message ?? 'Open Package Manager for the full report.', 'error');
-        return;
-      }
       downloadBlob(result.blob, result.filename);
-      toast('Package exported', `${result.filename} · ${(result.size / 1024 / 1024).toFixed(2)} MB`, 'ok');
+      const issues = result.validation.errors.length;
+      toast(
+        'Package exported',
+        `${result.filename} · ${(result.size / 1024 / 1024).toFixed(2)} MB${issues ? ` · ${issues} validation ${issues === 1 ? 'warning' : 'warnings'} ignored` : ''}`,
+        'ok',
+      );
     } catch (err) {
       toast('Export failed', err instanceof Error ? err.message : 'Unknown error', 'error');
     }

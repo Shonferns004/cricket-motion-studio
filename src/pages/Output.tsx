@@ -152,13 +152,23 @@ export function OutputPage() {
   const [playKey, setPlayKey] = useState(1);
   const [connected, setConnected] = useState(false);
   const [scale, setScale] = useState(0.5);
+  const [wide, setWide] = useState(true);
   const scene = params.get('scene') ?? '';
   const debug = params.get('debug') === '1';
   const backdrop = params.get('backdrop') === '1';
   const still = params.get('t') != null ? Number(params.get('t')) : null;
 
   useLayoutEffect(() => {
-    const fit = () => setScale(Math.min(window.innerWidth / 1920, window.innerHeight / 1080));
+    const fit = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const byWidth = w / 1920 >= h / 1080;
+      setWide(byWidth);
+      // In a wide/short OBS source, fill the width and anchor the graphic to the
+      // bottom instead of pillarboxing the whole 16:9 canvas. This keeps lower
+      // thirds spanning the source correctly.
+      setScale(byWidth ? w / 1920 : h / 1080);
+    };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
@@ -261,10 +271,10 @@ export function OutputPage() {
   return (
     <div className="fixed inset-0 overflow-hidden" style={{ background: backdrop ? '#05080b' : 'transparent' }}>
       {backdrop && <BroadcastBackdrop />}
-      <div className="flex h-full w-full items-center justify-center">
+      <div className={cn('flex h-full w-full justify-center', wide ? 'items-end' : 'items-center')}>
         <div
           className="relative"
-          style={{ width: 1920, height: 1080, transform: `scale(${scale})`, transformOrigin: 'center center', flexShrink: 0 }}
+          style={{ width: 1920, height: 1080, transform: `scale(${scale})`, transformOrigin: wide ? 'center bottom' : 'center center', flexShrink: 0 }}
         >
           {onAir ? (
             <GraphicStage

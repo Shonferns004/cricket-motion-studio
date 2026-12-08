@@ -3,6 +3,7 @@ import gsap from 'gsap';
 import type { AnimProps, EntityPalette, Graphic, Paint, SceneElement } from '@/domain/types';
 import { animatedPropsAt } from '@/domain/animations';
 import { playbackDuration } from '@/domain/motion';
+import { applyPersistentBehavior, graphicBehavior } from '@/domain/motion';
 import { applyTeamPalette } from '@/domain/teamTheme';
 import { resolveTemplate } from '@/lib/utils';
 import { resolveBind } from '@/domain/match';
@@ -105,6 +106,7 @@ interface RenderCtx {
   selectedIds?: string[];
   hiddenIds?: Set<string>;
   palette?: EntityPalette;
+  ignoreClips?: boolean;
 }
 
 function AnimatedWrap({
@@ -145,6 +147,10 @@ function AnimatedWrap({
     ...extra,
   };
   if (!el.visible) return null;
+  if (el.showIf && ctx.mode !== 'edit') {
+    const v = resolveBind(ctx.data, el.showIf);
+    if (v == null || v === false || v === 0 || v === '' || v === 'false' || v === '0') return null;
+  }
   if (ctx.hiddenIds?.has(el.id)) return null;
   return (
     <div
@@ -303,7 +309,7 @@ export function ElementView({ el, ctx, z = 1 }: { el: SceneElement; ctx: RenderC
   const text = elementText(el, data);
   const paintId = `paint-${useId().replace(/:/g, '')}`;
 
-  if (el.clip && (ctx.time < el.clip.start - 0.0001 || ctx.time >= el.clip.end - 0.0001)) return null;
+  if (!ctx.ignoreClips && el.clip && (ctx.time < el.clip.start - 0.0001 || ctx.time >= el.clip.end - 0.0001)) return null;
 
   if (el.type === 'group') {
     return (
@@ -491,6 +497,8 @@ export interface GraphicStageProps {
   reducedMotion?: boolean;
   /** Base theme palette. When present, the stage follows the live team colours. */
   palette?: EntityPalette;
+  /** Play only these element tracks, for a quick per-layer animation preview. */
+  soloPreview?: { ids: string[]; time: number } | null;
 }
 
 export function GraphicStage({
@@ -509,11 +517,16 @@ export function GraphicStage({
   style,
   reducedMotion,
   palette,
+  soloPreview,
 }: GraphicStageProps) {
-  const duration = playbackDuration(graphic);
+  const effective = useMemo(
+    () => (graphicBehavior(graphic) === 'persistent' ? applyPersistentBehavior(graphic) : graphic),
+    [graphic],
+  );
+  const duration = playbackDuration(effective);
   const themed = useMemo(
-    () => (palette ? applyTeamPalette(graphic, palette, data) : graphic),
-    [graphic, palette, data],
+    () => (palette ? applyTeamPalette(effective, palette, data) : effective),
+    [effective, palette, data],
   );
   const [frame, setFrame] = useState(time);
   const tweenRef = useRef<gsap.core.Tween | null>(null);
@@ -555,10 +568,23 @@ export function GraphicStage({
       tween.kill();
       tweenRef.current = null;
     };
-  }, [playing, duration, loop, playKey, graphic.id, graphic.animations, reducedMotion]);
+  }, [playing, duration, loop, playKey, effective.id, effective.animations, reducedMotion]);
 
-  const anim = animatedPropsAt(graphic, playing ? frame : time);
-  const ctx: RenderCtx = { data, anim, mode, time: playing ? frame : time, selectedIds, hiddenIds, palette };
+  const baseTime = playing ? frame : time;
+  const soloMap = soloPreview ? animatedPropsAt(effective, soloPreview.time) : null;
+  const anim = soloPreview && soloMap
+    ? Object.fromEntries(soloPreview.ids.map((id) => [id, soloMap[id] ?? {}]))
+    : animatedPropsAt(effective, baseTime);
+  const ctx: RenderCtx = {
+    data,
+    anim,
+    mode,
+    time: soloPreview ? soloPreview.time : baseTime,
+    selectedIds,
+    hiddenIds,
+    palette,
+    ignoreClips: soloPreview ? true : graphicBehavior(effective) === 'persistent',
+  };
 
   return (
     <div

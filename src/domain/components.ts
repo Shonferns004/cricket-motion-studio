@@ -80,7 +80,12 @@ function scorebar(theme: Theme): SceneElement {
     }),
     rect('Split A', 820, 14, 1, 80, solid('#BFC4C6'), { role: 'accent' }),
     text('Batter one name', 844, 42, 190, 26, '{batter.name}', name),
-    text('Batter one figures', 1036, 42, 88, 26, '{batter.runs} ({batter.balls})*', { ...figure, align: 'right' }),
+    text('Batter one figures', 1036, 42, 88, 26, '{batter.runs} ({batter.balls})', { ...figure, align: 'right' }),
+    {
+      ...triangle('Striker marker', 826, 50, 11, 11, solid('#1B1E20')),
+      rotation: 90,
+      showIf: 'batter.onStrike',
+    } as SceneElement,
     rect('Split B', 1142, 14, 1, 80, solid('#BFC4C6'), { role: 'accent' }),
     text('Batter two name', 1166, 42, 190, 26, '{nonStriker.name}', name),
     text('Batter two figures', 1358, 42, 80, 26, '{nonStriker.runs} ({nonStriker.balls})', { ...figure, align: 'right' }),

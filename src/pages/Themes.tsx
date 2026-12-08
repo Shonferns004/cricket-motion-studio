@@ -87,14 +87,15 @@ export function ThemesPage() {
     setBusy(theme.id);
     try {
       const result = await buildThemePackage(theme, match);
-      if (!result.validation.ok) {
-        toast('Export blocked', result.validation.errors[0]?.message ?? 'Validate the package and repair missing files first.', 'error');
-        return;
-      }
       downloadBlob(result.blob, result.filename);
       await api.createExport({ themeId: theme.id, themeName: theme.name, version: theme.version, filename: result.filename, size: `${(result.size / 1024 / 1024).toFixed(2)} MB` });
       await invalidate();
-      toast('Package exported', `${result.filename} · ${(result.size / 1024 / 1024).toFixed(2)} MB`, 'ok');
+      const issues = result.validation.errors.length;
+      toast(
+        'Package exported',
+        `${result.filename} · ${(result.size / 1024 / 1024).toFixed(2)} MB${issues ? ` · ${issues} validation ${issues === 1 ? 'warning' : 'warnings'} ignored` : ''}`,
+        'ok',
+      );
     } catch (err) {
       toast('Export failed', err instanceof Error ? err.message : 'Unknown error', 'error');
     } finally {

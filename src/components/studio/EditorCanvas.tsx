@@ -125,6 +125,11 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
   const selectedIds = useEditor((s) => s.selectedIds);
   const showGrid = useEditor((s) => s.showGrid);
   const showSafeAreas = useEditor((s) => s.showSafeAreas);
+  const previewRequest = useEditor((s) => s.previewRequest);
+  const [soloPreview, setSoloPreview] = useState<{ ids: string[]; time: number } | null>(null);
+  const previewTimer = useRef<number | null>(null);
+  const graphicRef = useRef(graphic);
+  graphicRef.current = graphic;
   const setZoom = useEditor((s) => s.setZoom);
   const setPan = useEditor((s) => s.setPan);
   const toggleGrid = useEditor((s) => s.toggleGrid);
@@ -137,6 +142,36 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
   const updateElementsLive = useEditor((s) => s.updateElementsLive);
   const setPlayhead = useEditor((s) => s.setPlayhead);
   const setPlaying = useEditor((s) => s.setPlaying);
+
+  useEffect(() => {
+    if (!previewRequest) return;
+    const tracks = graphicRef.current.animations.filter((a) => previewRequest.ids.includes(a.elementId));
+    if (!tracks.length) return;
+    const end = Math.max(...tracks.flatMap((t) => t.keyframes.map((k) => k.time)), 0.2) + 0.25;
+    const start = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const t = Math.min(end, (now - start) / 1000);
+      setSoloPreview({ ids: previewRequest.ids, time: t });
+      if (t < end) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        previewTimer.current = window.setTimeout(() => setSoloPreview(null), 250);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (previewTimer.current) {
+        clearTimeout(previewTimer.current);
+        previewTimer.current = null;
+      }
+    };
+  }, [previewRequest]);
+
+  useEffect(() => {
+    if (playing) setSoloPreview(null);
+  }, [playing]);
 
   const selected = graphic.elements.filter(
     (e) => selectedIds.includes(e.id) && (!e.clip || (playhead >= e.clip.start - 0.0001 && playhead < e.clip.end - 0.0001)),
@@ -770,6 +805,7 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
               onComplete={() => setPlaying(false)}
               selectedIds={selectedIds}
               palette={theme.palette}
+              soloPreview={soloPreview}
             />
 
             {showSafeAreas && (

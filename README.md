@@ -333,7 +333,7 @@ iframe.contentWindow.postMessage({ type: 'cms:show', graphic: 'event-wicket' }, 
 
 Manifest schema version `1.0` is validated with Zod on import and before publication. Required components: scoreboard, compact scoreboard, batting/bowling summaries, player/team intros, comparison, XI, points table, toss, result, match info and four event graphics. The Replay layout is included with every starter theme and packaged alongside them. Generated packages also declare supported resolutions, animation file/track counts, renderer requirements and reconstruction provenance.
 
-The exporter validates the actual ZIP after writing it: required files, JSON syntax, all graphic documents, unique element IDs, animation target references, component trees, bundled image paths, sample data and renderer dependency links. A package with a failed archive check is never reported as valid and is not downloaded.
+The exporter inspects the actual ZIP after writing it: required files, JSON syntax, all graphic documents, unique element IDs, animation target references, component trees, bundled image paths, sample data and renderer dependency links. The report is **advisory**: it is shown in Package Manager and on the export toast, but it never blocks a download, so work-in-progress themes can always be exported. Missing built-in components are reported as warnings instead of hard errors.
 
 ## Live data API
 

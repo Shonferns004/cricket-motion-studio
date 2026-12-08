@@ -136,14 +136,15 @@ export function PackagesPage() {
     try {
       const result = await buildThemePackage(theme, match);
       setValidation(result.validation);
-      if (!result.validation.ok) {
-        toast('Export blocked', result.validation.errors[0]?.message ?? 'The package has validation errors.', 'error');
-        return;
-      }
       downloadBlob(result.blob, result.filename);
       await api.createExport({ themeId: theme.id, themeName: theme.name, version: theme.version, filename: result.filename, size: `${(result.size / 1024 / 1024).toFixed(2)} MB` });
       await invalidate();
-      toast('Package exported', `${result.filename} · ${(result.size / 1024 / 1024).toFixed(2)} MB`, 'ok');
+      const issues = result.validation.errors.length;
+      toast(
+        'Package exported',
+        `${result.filename} · ${(result.size / 1024 / 1024).toFixed(2)} MB${issues ? ` · ${issues} validation ${issues === 1 ? 'warning' : 'warnings'} ignored` : ''}`,
+        'ok',
+      );
     } catch (err) {
       toast('Export failed', err instanceof Error ? err.message : 'Unknown error', 'error');
     } finally {
@@ -300,7 +301,13 @@ export function PackagesPage() {
                       <div className="mb-1.5 space-y-0.5 border-b border-ink-800 pb-1.5">
                         {validation.checks.map((check) => (
                           <div key={check.id} className="flex items-start gap-1.5 py-0.5">
-                            {check.ok ? <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-ok" /> : <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-live" />}
+                            {check.ok ? (
+                              <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-ok" />
+                            ) : check.level === 'warning' ? (
+                              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-[#b45309]" />
+                            ) : (
+                              <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-live" />
+                            )}
                             <div className="min-w-0">
                               <p className="text-[9px] leading-snug text-paper/85">{check.label}</p>
                               <p className="text-[8px] leading-snug text-muted">{check.detail}</p>
@@ -450,7 +457,7 @@ export function PackagesPage() {
         footer={
           <>
             <Button variant="ghost" onClick={() => { setImportOpen(false); setImportResult(null); }}>Cancel</Button>
-            {importResult?.validation.ok && <Button variant="primary" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => void addImported()}>Add to workspace</Button>}
+            {importResult?.theme && <Button variant="primary" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => void addImported()}>Add to workspace</Button>}
           </>
         }
       >

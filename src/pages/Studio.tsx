@@ -439,19 +439,28 @@ export function StudioPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
       const mod = e.metaKey || e.ctrlKey;
+      const isTextField = !!target && (
+        target.isContentEditable ||
+        target.tagName === 'TEXTAREA' ||
+        (target.tagName === 'INPUT' &&
+          !(target as HTMLInputElement).dataset.numberField &&
+          ['text', 'search', 'url', 'email', 'tel', 'password'].includes((target as HTMLInputElement).type))
+      );
       if (mod && e.key.toLowerCase() === 'z') {
+        if (isTextField) return;
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
         return;
       }
       if (mod && e.key.toLowerCase() === 'y') {
+        if (isTextField) return;
         e.preventDefault();
         redo();
         return;
       }
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void saveNow();

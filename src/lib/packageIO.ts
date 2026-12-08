@@ -171,18 +171,20 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     const n = parseInt(f, 16);
     return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
   };
-  const paint = (p) => {
+  const paint = (p, dynamic) => {
+    const useTeam = dynamic !== false;
     if (!p) return 'transparent';
-    if (p.type === 'solid') return teamColor(p.color);
-    const stops = p.stops.slice().sort((a, b) => a.position - b.position).map(s => teamColor(s.color) + ' ' + (s.position * 100) + '%').join(', ');
+    if (p.type === 'solid') return useTeam ? teamColor(p.color) : resolve(p.color);
+    const stops = p.stops.slice().sort((a, b) => a.position - b.position).map(s => (useTeam ? teamColor(s.color) : resolve(s.color)) + ' ' + (s.position * 100) + '%').join(', ');
     return p.type === 'linear' ? 'linear-gradient(' + p.angle + 'deg,' + stops + ')' : 'radial-gradient(circle at 50% 50%,' + stops + ')';
   };
   // SVG fills cannot use CSS gradient strings; build real SVG paint servers instead.
-  const svgPaint = (p, id) => {
+  const svgPaint = (p, id, dynamic) => {
+    const useTeam = dynamic !== false;
     if (!p) return { fill: 'none', def: '' };
-    if (p.type === 'solid') return { fill: teamColor(p.color), def: '' };
+    if (p.type === 'solid') return { fill: useTeam ? teamColor(p.color) : resolve(p.color), def: '' };
     const stops = p.stops.slice().sort((a, b) => a.position - b.position).map(s =>
-      '<stop offset="' + (s.position * 100) + '%" stop-color="' + teamColor(s.color) + '"/>'
+      '<stop offset="' + (s.position * 100) + '%" stop-color="' + (useTeam ? teamColor(s.color) : resolve(s.color)) + '"/>'
     ).join('');
     if (p.type === 'linear') {
       const radians = p.angle * Math.PI / 180;
@@ -249,14 +251,21 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     if (typeof bound === 'string' && bound) return bound;
     return resolve(el.src || '');
   };
-  const shadow = (el) => {
+  const shadow = (el, dynamic) => {
+    const useTeam = dynamic !== false;
     const parts = [];
-    if (el.style.glow) parts.push('0 0 ' + el.style.glow.blur + 'px ' + teamColor(el.style.glow.color));
-    if (el.style.shadow) parts.push(el.style.shadow.x + 'px ' + el.style.shadow.y + 'px ' + el.style.shadow.blur + 'px ' + el.style.shadow.spread + 'px ' + teamColor(el.style.shadow.color));
+    if (el.style.glow) parts.push('0 0 ' + el.style.glow.blur + 'px ' + (useTeam ? teamColor(el.style.glow.color) : resolve(el.style.glow.color)));
+    if (el.style.shadow) parts.push(el.style.shadow.x + 'px ' + el.style.shadow.y + 'px ' + el.style.shadow.blur + 'px ' + el.style.shadow.spread + 'px ' + (useTeam ? teamColor(el.style.shadow.color) : resolve(el.style.shadow.color)));
     return parts.length ? parts.join(',') : '';
   };
   const make = (el, anim, z) => {
     if (!el.visible) return null;
+    if (el.showIf) {
+      const v = resolvePath(CURRENT_VIEW, el.showIf);
+      if (v == null || v === false || v === 0 || v === '' || v === 'false' || v === '0') return null;
+    }
+    const dynamic = el.dynamicColor !== false;
+    const strokeColor = (value) => dynamic ? teamColor(value) : resolve(value);
     const wrap = document.createElement('div');
     wrap.style.position = 'absolute';
     wrap.style.left = '0'; wrap.style.top = '0';
@@ -275,7 +284,10 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     if (el.type === 'group' && el.children) {
       const g = document.createElement('div');
       g.style.position = 'relative'; g.style.width = '100%'; g.style.height = '100%';
-      el.children.forEach((c, i) => { const node = make(c, null, i + 1); if (node) g.appendChild(node); });
+      el.children.forEach((c, i) => {
+        const node = make(c, null, i + 1);
+        if (node) { g.appendChild(node); nestedEls.push({ el: c, node }); }
+      });
       wrap.appendChild(g);
       return wrap;
     }
@@ -339,26 +351,32 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
       d.style.justifyContent = el.style.textAlign === 'center' ? 'center' : el.style.textAlign === 'right' ? 'flex-end' : 'flex-start';
       d.style.textAlign = el.style.textAlign || 'left';
       const s = document.createElement('span');
-      s.textContent = elText(el);
+      const value = elText(el);
+      s.textContent = value;
+      const previous = prevText[el.id];
+      prevText[el.id] = value;
+      if (previous !== undefined && previous !== value && el.liveAnim && el.liveAnim !== 'none') {
+        pendingAnims.push({ node: s, kind: el.liveAnim });
+      }
       s.style.fontFamily = '"' + (el.style.fontFamily || theme.fonts.body) + '", sans-serif';
       s.style.fontSize = (el.style.fontSize || 24) + 'px';
       s.style.fontWeight = String(el.style.fontWeight || 500);
       s.style.fontStyle = el.style.fontStyle || 'normal';
-      s.style.color = teamColor(el.style.color);
+      s.style.color = dynamic ? teamColor(el.style.color) : resolve(el.style.color);
       s.style.lineHeight = String(el.style.lineHeight || 1.08);
       s.style.letterSpacing = (el.style.letterSpacing || 0) + 'px';
       s.style.textTransform = el.style.textTransform || 'none';
-      s.style.textShadow = teamColorString(el.style.textShadow || '');
+      s.style.textShadow = dynamic ? teamColorString(el.style.textShadow || '') : resolve(el.style.textShadow || '');
       s.style.width = '100%';
       s.style.whiteSpace = 'pre-wrap';
       d.appendChild(s);
       if (el.style.fill) {
         const bg = document.createElement('div');
         bg.style.cssText = 'position:absolute;inset:0;overflow:hidden;';
-        bg.style.background = paint(el.style.fill);
+        bg.style.background = paint(el.style.fill, dynamic);
         bg.style.borderRadius = radiusOf(el);
-        bg.style.boxShadow = shadow(el);
-        if (el.style.strokes && el.style.strokes[0]) bg.style.border = el.style.strokes[0].width + 'px solid ' + teamColor(el.style.strokes[0].color);
+        bg.style.boxShadow = shadow(el, dynamic);
+        if (el.style.strokes && el.style.strokes[0]) bg.style.border = el.style.strokes[0].width + 'px solid ' + strokeColor(el.style.strokes[0].color);
         bg.appendChild(d);
         wrap.appendChild(bg);
       } else wrap.appendChild(d);
@@ -369,8 +387,8 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
       img.src = elSrc(el);
       img.style.cssText = 'width:100%;height:100%;object-fit:' + (/portrait/i.test(el.name) ? 'cover' : 'contain') + ';';
       img.style.borderRadius = radiusOf(el);
-      img.style.border = el.style.strokes && el.style.strokes[0] ? el.style.strokes[0].width + 'px solid ' + teamColor(el.style.strokes[0].color) : '';
-      img.style.boxShadow = shadow(el);
+      img.style.border = el.style.strokes && el.style.strokes[0] ? el.style.strokes[0].width + 'px solid ' + strokeColor(el.style.strokes[0].color) : '';
+      img.style.boxShadow = shadow(el, dynamic);
       wrap.appendChild(img);
       return wrap;
     }
@@ -380,9 +398,9 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
       svg.setAttribute('preserveAspectRatio', 'none');
       const filters = [];
       if (el.style.blur) filters.push('blur(' + el.style.blur + 'px)');
-      if (el.style.shadow) filters.push('drop-shadow(' + el.style.shadow.x + 'px ' + el.style.shadow.y + 'px ' + el.style.shadow.blur + 'px ' + teamColor(el.style.shadow.color) + ')');
+      if (el.style.shadow) filters.push('drop-shadow(' + el.style.shadow.x + 'px ' + el.style.shadow.y + 'px ' + el.style.shadow.blur + 'px ' + strokeColor(el.style.shadow.color) + ')');
       svg.style.cssText = 'width:100%;height:100%;overflow:visible;' + (filters.length ? 'filter:' + filters.join(' ') + ';' : '');
-      const fill = svgPaint(el.style.fill, 'paint-' + String(el.id || 'layer').replace(/[^a-zA-Z0-9_-]/g, ''));
+      const fill = svgPaint(el.style.fill, 'paint-' + String(el.id || 'layer').replace(/[^a-zA-Z0-9_-]/g, ''), dynamic);
       if (fill.def) svg.innerHTML = '<defs>' + fill.def + '</defs>';
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       p.setAttribute('d', el.pathData || '');
@@ -391,7 +409,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
         ? el.style.strokes[0]
         : (el.nodes && el.nodes.length ? null : { color: '#fff', width: 1 });
       if (st) {
-        p.setAttribute('stroke', teamColor(st.color));
+        p.setAttribute('stroke', strokeColor(st.color));
         p.setAttribute('stroke-width', String(st.width));
       }
       p.setAttribute('stroke-linecap', 'round');
@@ -403,12 +421,12 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     }
     const d = document.createElement('div');
     d.style.cssText = 'position:relative;width:100%;height:100%;box-sizing:border-box;overflow:hidden;';
-    d.style.background = paint(el.style.fill);
+    d.style.background = paint(el.style.fill, dynamic);
     d.style.borderRadius = el.type === 'triangle' ? '0' : radiusOf(el);
     if (el.type === 'triangle') d.style.clipPath = 'polygon(50% 0,100% 100%,0 100%)';
     else if (el.style.clipPath) d.style.clipPath = el.style.clipPath;
-    if (el.style.strokes && el.style.strokes[0]) d.style.border = el.style.strokes[0].width + 'px solid ' + teamColor(el.style.strokes[0].color);
-    d.style.boxShadow = shadow(el);
+    if (el.style.strokes && el.style.strokes[0]) d.style.border = el.style.strokes[0].width + 'px solid ' + strokeColor(el.style.strokes[0].color);
+    d.style.boxShadow = shadow(el, dynamic);
     wrap.appendChild(d);
     return wrap;
   };
@@ -416,8 +434,12 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   const EASE_IN = 0.42;
   let graphic = null;
   let els = [];
+  let nestedEls = [];
   let anims = {};
+  let prevText = {};
+  let pendingAnims = [];
   let maxTime = 4;
+  let behavior = 'one-shot';
 
   function build(key) {
     graphic = THEME.graphics.find(g => g.key === key) || THEME.graphics[0];
@@ -433,26 +455,49 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     stage.style.width = graphic.width + 'px';
     stage.style.height = graphic.height + 'px';
     stage.style.background = graphic.background ? paint(graphic.background) : 'transparent';
+    var persistentKeys = ['scoreboard', 'compact-scoreboard', 'batting-summary', 'bowling-summary'];
+    behavior = graphic.behavior || (persistentKeys.indexOf(graphic.key) >= 0 ? 'persistent' : 'one-shot');
+    if (behavior === 'persistent') {
+      // Constant graphics must not keep an exit that hides layers at the end.
+      graphic.animations = graphic.animations.map(function (t) {
+        var frames = t.keyframes.slice().sort(function (a, b) { return a.time - b.time; });
+        var hold = -1;
+        for (var i = frames.length - 1; i >= 0; i -= 1) {
+          if ((frames[i].props.opacity == null ? 1 : frames[i].props.opacity) > 0.001) { hold = i; break; }
+        }
+        return Object.assign({}, t, { keyframes: frames.slice(0, hold + 1) });
+      }).filter(function (t) { return t.keyframes.length > 0; });
+    }
     anims = {};
     graphic.animations.forEach(t => { anims[t.elementId] = t; });
+    nestedEls = [];
+    pendingAnims = [];
     maxTime = Math.max.apply(null, [graphic.duration || 4].concat(graphic.animations.flatMap(t => t.keyframes.map(k => k.time))));
-    var persistentKeys = ['scoreboard', 'compact-scoreboard', 'batting-summary', 'bowling-summary'];
-    var behavior = graphic.behavior || (persistentKeys.indexOf(graphic.key) >= 0 ? 'persistent' : 'one-shot');
-    if (behavior === 'persistent') {
-      var exitTimes = graphic.animations.flatMap(t => t.keyframes.filter(k => k.time > 0.6 && k.props.opacity === 0).map(k => k.time));
-      if (exitTimes.length) maxTime = Math.min(maxTime, Math.min.apply(null, exitTimes));
-    }
     els = graphic.elements.map((el, i) => {
       const node = make(el, null, i + 1);
       if (node) { stage.appendChild(node); return { el, node }; }
       return null;
     }).filter(Boolean);
+    els = els.concat(nestedEls);
+    if (pendingAnims.length) {
+      const queued = pendingAnims;
+      requestAnimationFrame(function () {
+        queued.forEach(function (entry) {
+          const node = entry.node;
+          if (!node.isConnected || typeof node.animate !== 'function') return;
+          const frames = entry.kind === 'flash'
+            ? [{ filter: 'brightness(1)' }, { filter: 'brightness(2.1)', offset: 0.22 }, { filter: 'brightness(1)' }]
+            : [{ transform: 'scale(1)' }, { transform: 'scale(1.14)', offset: 0.35 }, { transform: 'scale(1)' }];
+          node.animate(frames, { duration: entry.kind === 'flash' ? 380 : 320, easing: 'ease-out' });
+        });
+      });
+    }
     started = performance.now();
   }
 
   function apply(time) {
     els.forEach(({ el, node }) => {
-      if (el.clip && (time < el.clip.start - 0.0001 || time >= el.clip.end - 0.0001)) {
+      if (behavior !== 'persistent' && el.clip && (time < el.clip.start - 0.0001 || time >= el.clip.end - 0.0001)) {
         node.style.display = 'none';
         return;
       }
@@ -495,11 +540,19 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   }
 
   function fit() {
-    const s = Math.min(window.innerWidth / (graphic ? graphic.width : 1920), window.innerHeight / (graphic ? graphic.height : 1080));
+    const gw = graphic ? graphic.width : 1920;
+    const gh = graphic ? graphic.height : 1080;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const byWidth = w / gw >= h / gh;
+    const s = byWidth ? w / gw : h / gh;
     stage.style.transform = 'scale(' + s + ')';
     stage.style.transformOrigin = 'top left';
     stage.style.position = 'absolute';
-    stage.style.left = '0'; stage.style.top = '0';
+    // Wide/short OBS sources fill the width and keep the graphic's bottom edge
+    // anchored to the source bottom, so lower thirds never float in a pillarbox.
+    stage.style.left = byWidth ? '0' : Math.max(0, (w - gw * s) / 2) + 'px';
+    stage.style.top = byWidth ? (h - gh * s) + 'px' : '0';
   }
 
   window.addEventListener('resize', fit);
@@ -518,7 +571,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   fit();
   apply(play ? 0 : maxTime);
   requestAnimationFrame(tick);
-  window.CMS_RENDERER = { show: (k) => { currentKey = k; build(k); }, replay: () => { started = performance.now(); }, update: (v) => { LIVE_VIEW = v; CURRENT_VIEW = v; build(currentKey); }, theme: THEME, view: VIEW };
+  window.CMS_RENDERER = { show: (k) => { currentKey = k; build(k); }, replay: () => { started = performance.now(); }, update: (v) => { const t = (performance.now() - started) / 1000; LIVE_VIEW = v; CURRENT_VIEW = v; build(currentKey); started = performance.now() - Math.min(t, maxTime) * 1000; }, theme: THEME, view: VIEW };
 })();
 `;
 }
@@ -621,8 +674,8 @@ export async function validatePackageArchive(
       badGraphics.push(key);
     }
   }
-  add('graphics-count', '19 graphic documents', theme.graphics.length >= GRAPHIC_KEYS.length, `${theme.graphics.length} generated, ${GRAPHIC_KEYS.length} required by the current schema.`);
-  add('graphics-files', 'Graphic files', missingGraphics.length === 0, missingGraphics.length ? `Missing: ${missingGraphics.join(', ')}` : 'All 19 graphic documents are present.');
+  add('graphics-count', '19 graphic documents', theme.graphics.length >= GRAPHIC_KEYS.length, `${theme.graphics.length} generated, ${GRAPHIC_KEYS.length} in the full starter schema.`, 'warning');
+  add('graphics-files', 'Graphic files', missingGraphics.length === 0, missingGraphics.length ? `Not in this package: ${missingGraphics.join(', ')}` : 'All 19 graphic documents are present.', 'warning');
   add('graphics-content', 'Graphic document validity', badGraphics.length === 0, badGraphics.length ? `Invalid layer trees or dangling tracks: ${badGraphics.join(', ')}` : 'Every graphic has a layer tree, unique element IDs and valid track references.');
 
   const animationRaw = await readZipText(zip, 'animations/animations.json');

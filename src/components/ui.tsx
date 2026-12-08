@@ -159,6 +159,7 @@ export function NumberField({
         className={cn(fieldBase, 'h-[28px] px-2 text-[11.5px] tabular-nums', label && 'pl-9', suffix && 'pr-7')}
         value={draft}
         inputMode="decimal"
+        data-number-field
         onChange={(e) => setDraft(e.target.value)}
         onBlur={(e) => commit(e.target.value)}
         onKeyDown={(e) => {

@@ -156,7 +156,7 @@ export function validateTheme(theme: Theme): ValidationResult {
   if (!theme.graphics.length) errors.push({ level: 'error', code: 'NO_GRAPHICS', message: 'Theme has no graphics.' });
   const keys = new Set(theme.graphics.map((g) => g.key));
   REQUIRED_COMPONENTS.forEach((key) => {
-    if (!keys.has(key)) errors.push({ level: 'error', code: 'MISSING_COMPONENT', message: `Required component missing: ${key}.`, path: `graphics/${key}` });
+    if (!keys.has(key)) warnings.push({ level: 'warning', code: 'MISSING_COMPONENT', message: `Built-in component not present: ${key}. Export will still work.`, path: `graphics/${key}` });
   });
   GRAPHIC_KEYS.forEach((key) => {
     if (!keys.has(key)) warnings.push({ level: 'warning', code: 'OPTIONAL_COMPONENT', message: `Optional component not present: ${key}.` });

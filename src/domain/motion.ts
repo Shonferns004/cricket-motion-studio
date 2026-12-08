@@ -10,17 +10,35 @@ export function graphicBehavior(graphic: Pick<Graphic, 'behavior' | 'key'>): Gra
 }
 
 export function applyPersistentBehavior(graphic: Graphic): Graphic {
+  const duration = Math.max(0.2, graphic.duration);
   const animations = graphic.animations
     .map((entry) => {
       const ordered = [...entry.keyframes].sort((a, b) => a.time - b.time);
-      const last = ordered[ordered.length - 1];
-      // Drop only the final fade-out so the graphic holds on its last visible
-      // frame. Entrance starts (opacity 0) earlier in the track stay intact.
-      const dropId = last && ordered.length > 1 && last.time > 0.6 && last.props.opacity === 0 ? last.id : null;
+      // Find the last frame where the element is still visible. Anything after
+      // it is an exit (fade, slide-away, etc.) and must not hide a constant
+      // graphic when the timeline reaches the end.
+      let holdIndex = -1;
+      for (let i = ordered.length - 1; i >= 0; i -= 1) {
+        if ((ordered[i].props.opacity ?? 1) > 0.001) {
+          holdIndex = i;
+          break;
+        }
+      }
+      const keyframes = ordered.filter((frame, index) => index <= holdIndex);
+      const last = keyframes[keyframes.length - 1];
+      if (last && last.time < duration - 0.001) {
+        keyframes.push({
+          ...last,
+          id: uid('kf'),
+          time: duration,
+          easing: 'none',
+          props: { ...last.props, opacity: last.props.opacity ?? 1, blur: 0 },
+        });
+      }
       return {
         ...entry,
         name: entry.name.replace(/\s*·?\s*in\/out\s*$/i, ''),
-        keyframes: entry.keyframes.filter((frame) => frame.id !== dropId),
+        keyframes,
       };
     })
     .filter((entry) => entry.keyframes.length > 0);

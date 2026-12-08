@@ -129,6 +129,12 @@ export interface SceneElement {
   pathClosed?: boolean;
   /** Optional visible window in the graphic's local time (seconds). */
   clip?: { start: number; end: number };
+  /** When false, live team colour remapping leaves this layer's colours fixed. */
+  dynamicColor?: boolean;
+  /** Optional data path; the element renders only when the value is truthy. */
+  showIf?: string;
+  /** Optional animation when the resolved text changes on a live update. */
+  liveAnim?: 'none' | 'flash' | 'pop';
   children?: SceneElement[];
   /** static duration of a looping decorative animation in preview */
   loop?: { kind: 'rotate' | 'pulse' | 'sweep'; duration: number };
