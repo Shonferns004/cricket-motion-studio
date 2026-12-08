@@ -33,6 +33,66 @@ function scoreBug(theme: Theme): SceneElement {
   ]);
 }
 
+function scorebar(theme: Theme): SceneElement {
+  fresh();
+  const p = theme.palette;
+  return group('Scorebar component', 0, 760, 1920, 300, [    rect('Scorebar panel', 0, 0, 1920, 300, linear(90, [rgba(p.bg, 0.97), 0], [rgba(p.bgAlt, 0.98), 1]), {
+      role: 'panel',
+    }),
+    rect('Scorebar top accent', 0, 0, 1920, 5, solid(p.accent), { role: 'accent' }),
+    rect('Home team tint', 0, 5, 770, 295, linear(90, [rgba('{home.color}', 0.2), 0], [rgba(p.bg, 0), 1]), {
+      role: 'team',
+    }),
+    rect('Away team tint', 1150, 5, 770, 295, linear(270, [rgba('{away.color}', 0.2), 0], [rgba(p.bg, 0), 1]), {
+      role: 'team',
+    }),
+    image('Home crest', 54, 36, 148, 148, '{home.logo}', { role: 'team' }),
+    text('Home short name', 224, 20, 420, 56, '{home.short}', {
+      family: theme.fonts.display, size: 50, weight: 600, color: p.ink, letterSpacing: 1,
+    }),
+    text('Home score', 218, 74, 440, 132, '{home.score}', {
+      family: theme.fonts.numeric, size: 118, weight: 700, color: p.ink, letterSpacing: -2,
+    }),
+    text('Home overs', 224, 208, 360, 28, 'OVERS {home.overs}  ·  RR {home.rr}', {
+      family: theme.fonts.body, size: 17, weight: 500, color: p.muted, letterSpacing: 1.2,
+    }),
+    image('Away crest', 1718, 36, 148, 148, '{away.logo}', { role: 'team' }),
+    text('Away short name', 1276, 20, 420, 56, '{away.short}', {
+      family: theme.fonts.display, size: 50, weight: 600, color: p.ink, letterSpacing: 1, align: 'right',
+    }),
+    text('Away score', 1262, 74, 440, 132, '{away.score}', {
+      family: theme.fonts.numeric, size: 118, weight: 700, color: p.ink, letterSpacing: -2, align: 'right',
+    }),
+    text('Away overs', 1336, 208, 360, 28, 'OVERS {away.overs}  ·  RR {away.rr}', {
+      family: theme.fonts.body, size: 17, weight: 500, color: p.muted, letterSpacing: 1.2, align: 'right',
+    }),
+    rect('Equation block', 782, 0, 356, 300, solid(rgba(p.bg, 0.96)), {
+      role: 'accent',
+      style: {
+        strokes: [
+          { id: 'scorebar-centre-left', color: rgba(p.line, 0.8), width: 1 },
+          { id: 'scorebar-centre-right', color: rgba(p.line, 0.8), width: 1 },
+        ],
+      },
+    }),
+    text('Format kicker', 800, 18, 320, 20, '{match.format}', {
+      family: theme.fonts.body, size: 10, weight: 700, color: p.accent, letterSpacing: 1.8, align: 'center',
+    }),
+    text('Equation', 800, 46, 320, 96, '{match.equation}', {
+      family: theme.fonts.display, size: 28, weight: 600, color: p.ink, align: 'center', lineHeight: 1,
+    }),
+    text('Required runs', 800, 148, 320, 70, '{match.required}', {
+      family: theme.fonts.numeric, size: 58, weight: 700, color: p.accent, align: 'center',
+    }),
+    text('Balls remaining', 800, 220, 320, 20, 'RUNS FROM {match.ballsRemaining} BALLS', {
+      family: theme.fonts.body, size: 10, weight: 600, color: p.muted, letterSpacing: 1.4, align: 'center',
+    }),
+    text('Scorebar footer', 40, 272, 1840, 20, 'TARGET {match.target}   ·   PARTNERSHIP {partnership.runs} ({partnership.balls})   ·   REQUIRED RATE {match.rrr}   ·   POWERPLAY {match.powerplay}', {
+      family: theme.fonts.body, size: 11, weight: 600, color: p.accent, letterSpacing: 1.8, align: 'center',
+    }),
+  ], { role: 'scorebar' });
+}
+
 function lowerThird(theme: Theme): SceneElement {
   fresh();
   const p = theme.palette;
@@ -122,6 +182,7 @@ function pointsRow(theme: Theme): SceneElement {
 
 export const BLOCKS: BlockDefinition[] = [
   { id: 'score-bug', name: 'Score bug', category: 'Cricket blocks', description: 'Live two-team score bug with crests and chase equation.', build: scoreBug },
+  { id: 'scorebar', name: 'Scorebar', category: 'Cricket blocks', description: 'Full-width two-team broadcast scorebar with chase equation.', build: scorebar },
   { id: 'lower-third', name: 'Lower third', category: 'Cricket blocks', description: 'Anchored information plate with tag, heading and index.', build: lowerThird },
   { id: 'team-badge', name: 'Team badge', category: 'Cricket blocks', description: 'Crest, short name and current record.', build: teamBadge },
   { id: 'stat-row', name: 'Stat row', category: 'Cricket blocks', description: 'Four-up data strip bound to the match view.', build: statRow },
