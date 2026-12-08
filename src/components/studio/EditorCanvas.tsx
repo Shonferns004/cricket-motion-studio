@@ -724,7 +724,8 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
       ref={viewportRef}
       className="relative min-h-0 flex-1 overflow-hidden bg-ink-950"
       onPointerDown={(e) => {
-        if (e.target !== e.currentTarget) return;
+        const target = e.target as HTMLElement;
+        if (target.closest('[data-canvas-bg]') || target.closest('button') || target.closest('input') || target.closest('select') || target.closest('textarea')) return;
         clearSelection();
         setEditingId(null);
         setActiveNode(null);
