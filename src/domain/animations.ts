@@ -91,6 +91,27 @@ export interface PresetDefinition {
   build: (el: SceneElement) => AnimationTrack;
 }
 
+export type LoopKind = NonNullable<SceneElement['loop']>['kind'];
+
+export interface LoopPresetDefinition {
+  id: LoopKind;
+  name: string;
+  description: string;
+  duration: number;
+}
+
+/** All-time loops: applied as continuous CSS animation, independent of the timeline. */
+export const LOOP_PRESETS: LoopPresetDefinition[] = [
+  { id: 'pulse', name: 'Pulse', description: 'Soft scale heartbeat that keeps the layer alive.', duration: 2.4 },
+  { id: 'float', name: 'Float', description: 'Gentle vertical hover, useful for badges and crests.', duration: 3.6 },
+  { id: 'breathe', name: 'Breathe', description: 'Scale and brightness breathing for glowing panels.', duration: 3.2 },
+  { id: 'rotate', name: 'Rotate', description: 'Continuous linear rotation for rings and loaders.', duration: 8 },
+  { id: 'swing', name: 'Swing', description: 'Subtle side-to-side tilt for tags and labels.', duration: 3 },
+  { id: 'drift', name: 'Drift', description: 'Slow orbiting drift for background shapes.', duration: 5 },
+  { id: 'shimmer', name: 'Shimmer', description: 'Brightness sweep across the layer, like a light pass.', duration: 2.8 },
+  { id: 'scan', name: 'Scan', description: 'Small horizontal sweep for rails and ticker accents.', duration: 3.4 },
+];
+
 const preset = (
   id: string,
   name: string,
@@ -193,6 +214,74 @@ export const ANIMATION_PRESETS: PresetDefinition[] = [
       kf(0, { x: el.x - 260, y: el.y, opacity: 0, w: 0 }, 'none'),
       kf(0.18, { x: el.x - 120, y: el.y, opacity: 1, w: el.w * 0.35 }, 'none'),
       kf(0.62, { x: el.x, y: el.y, opacity: 1, w: el.w }, 'power4.out'),
+    ]),
+  ),
+  preset('rise-fade', 'Rise & fade', 'A quiet upward fade for secondary copy and captions.', 'Reveal', 0.8, (el) =>
+    track(el, 'Rise & fade', [
+      kf(0, { x: el.x, y: el.y + 28, opacity: 0, blur: 4 }, 'none'),
+      kf(0.7, { x: el.x, y: el.y, opacity: 1, blur: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('slide-right', 'Slide from right', 'A clean right-to-left entrance for side panels.', 'Reveal', 0.85, (el) =>
+    track(el, 'Slide from right', [
+      kf(0, { x: el.x + 220, y: el.y, opacity: 0 }, 'none'),
+      kf(0.75, { x: el.x, y: el.y, opacity: 1 }, 'power4.out'),
+    ]),
+  ),
+  preset('wipe-down', 'Wipe down', 'A vertical height-led reveal for full-width bands.', 'Reveal', 0.8, (el) =>
+    track(el, 'Wipe down', [
+      kf(0, { x: el.x, y: el.y, h: 0, opacity: 0 }, 'none'),
+      kf(0.7, { x: el.x, y: el.y, h: el.h, opacity: 1 }, 'power3.out'),
+    ]),
+  ),
+  preset('blur-pop', 'Blur pop', 'A fast soft-focus snap that lands with a slight overshoot.', 'Energy', 0.7, (el) =>
+    track(el, 'Blur pop', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, scale: 0.88, blur: 18 }, 'none'),
+      kf(0.28, { x: el.x, y: el.y, opacity: 1, scale: 1.06, blur: 0 }, 'none'),
+      kf(0.5, { x: el.x, y: el.y, opacity: 1, scale: 1, blur: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('spin-pop', 'Spin pop', 'A compact spin-and-scale entrance for badges and icons.', 'Energy', 0.75, (el) =>
+    track(el, 'Spin pop', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, rotation: -140, scale: 0.4 }, 'none'),
+      kf(0.55, { x: el.x, y: el.y, opacity: 1, rotation: 8, scale: 1.05 }, 'power3.out'),
+      kf(0.7, { x: el.x, y: el.y, opacity: 1, rotation: 0, scale: 1 }, 'power2.out'),
+    ]),
+  ),
+  preset('pulse-in', 'Pulse in', 'Two quick glow pulses before the layer settles.', 'Energy', 0.9, (el) =>
+    track(el, 'Pulse in', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, scale: 0.92, blur: 10 }, 'none'),
+      kf(0.22, { x: el.x, y: el.y, opacity: 1, scale: 1.05, blur: 0 }, 'none'),
+      kf(0.4, { x: el.x, y: el.y, opacity: 1, scale: 1, blur: 0 }, 'power2.out'),
+      kf(0.55, { x: el.x, y: el.y, opacity: 1, scale: 1.03, blur: 0 }, 'none'),
+      kf(0.7, { x: el.x, y: el.y, opacity: 1, scale: 1, blur: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('vertical-drop', 'Vertical drop', 'A high drop with a hard stop for event graphics.', 'Event', 0.9, (el) =>
+    track(el, 'Vertical drop', [
+      kf(0, { x: el.x, y: el.y - 220, opacity: 0, scale: 1.05 }, 'none'),
+      kf(0.22, { x: el.x, y: el.y + 12, opacity: 1, scale: 1 }, 'none'),
+      kf(0.34, { x: el.x, y: el.y, opacity: 1, scale: 1 }, 'power4.out'),
+    ]),
+  ),
+  preset('crash-zoom', 'Crash zoom', 'A huge push that crashes into frame and locks.', 'Event', 0.85, (el) =>
+    track(el, 'Crash zoom', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, scale: 2.6, blur: 22 }, 'none'),
+      kf(0.18, { x: el.x, y: el.y, opacity: 1, scale: 0.96, blur: 0 }, 'none'),
+      kf(0.4, { x: el.x, y: el.y, opacity: 1, scale: 1, blur: 0 }, 'power4.out'),
+    ]),
+  ),
+  preset('ticker-push', 'Ticker push', 'A lateral push that feels like a ticker strip arriving.', 'Editorial', 0.8, (el) =>
+    track(el, 'Ticker push', [
+      kf(0, { x: el.x - 90, y: el.y, opacity: 0, w: el.w * 0.6 }, 'none'),
+      kf(0.65, { x: el.x, y: el.y, opacity: 1, w: el.w }, 'power3.out'),
+    ]),
+  ),
+  preset('stat-flip', 'Stat flip', 'A numeric flip built from rotation and scale.', 'Data', 0.8, (el) =>
+    track(el, 'Stat flip', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, rotation: 12, scale: 0.7 }, 'none'),
+      kf(0.35, { x: el.x, y: el.y, opacity: 1, rotation: -3, scale: 1.03 }, 'power2.out'),
+      kf(0.55, { x: el.x, y: el.y, opacity: 1, rotation: 0, scale: 1 }, 'power2.out'),
     ]),
   ),
 ];

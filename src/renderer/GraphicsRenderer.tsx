@@ -152,6 +152,7 @@ function AnimatedWrap({
     if (v == null || v === false || v === 0 || v === '' || v === 'false' || v === '0') return null;
   }
   if (ctx.hiddenIds?.has(el.id)) return null;
+  const loop = el.loop?.kind ? el.loop : null;
   return (
     <div
       style={style}
@@ -160,7 +161,24 @@ function AnimatedWrap({
       data-role={el.role}
       className={ctx.mode === 'edit' ? 'cms-element' : undefined}
     >
-      {children}
+      {loop ? (
+        <div
+          className={`cms-loop cms-loop-${loop.kind}`}
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            animationDuration: `${Math.max(0.4, loop.duration) || 3}s`,
+            animationName: `cms-loop-${loop.kind}`,
+            animationIterationCount: 'infinite',
+            animationTimingFunction: loop.kind === 'rotate' ? 'linear' : 'ease-in-out',
+          }}
+        >
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 }

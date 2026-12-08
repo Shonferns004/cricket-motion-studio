@@ -258,7 +258,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     if (el.style.shadow) parts.push(el.style.shadow.x + 'px ' + el.style.shadow.y + 'px ' + el.style.shadow.blur + 'px ' + el.style.shadow.spread + 'px ' + (useTeam ? teamColor(el.style.shadow.color) : resolve(el.style.shadow.color)));
     return parts.length ? parts.join(',') : '';
   };
-  const make = (el, anim, z) => {
+  const makeNode = (el, anim, z) => {
     if (!el.visible) return null;
     if (el.showIf) {
       const v = resolvePath(CURRENT_VIEW, el.showIf);
@@ -429,6 +429,29 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     d.style.boxShadow = shadow(el, dynamic);
     wrap.appendChild(d);
     return wrap;
+  };
+
+  const applyLoop = (node, el) => {
+    if (!el.loop || !el.loop.kind) return node;
+    const kind = el.loop.kind;
+    const seconds = Math.max(0.4, Math.min(60, Number(el.loop.duration) || 3));
+    const inner = document.createElement('div');
+    inner.className = 'cms-loop cms-loop-' + kind;
+    inner.style.position = 'relative';
+    inner.style.width = '100%';
+    inner.style.height = '100%';
+    inner.style.animationDuration = seconds + 's';
+    inner.style.animationName = 'cms-loop-' + kind;
+    inner.style.animationIterationCount = 'infinite';
+    inner.style.animationTimingFunction = kind === 'rotate' ? 'linear' : 'ease-in-out';
+    while (node.firstChild) inner.appendChild(node.firstChild);
+    node.appendChild(inner);
+    return node;
+  };
+
+  const make = (el, anim, z) => {
+    const built = makeNode(el, anim, z);
+    return built && el.loop && el.loop.kind ? applyLoop(built, el) : built;
   };
 
   const EASE_IN = 0.42;
@@ -818,6 +841,16 @@ export async function buildThemePackage(theme: Theme, match: MatchState): Promis
 <style>
   html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
   #stage{position:absolute;left:0;top:0;overflow:hidden}
+  .cms-loop{transform-origin:center center;will-change:transform,filter}
+  @keyframes cms-loop-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+  @keyframes cms-loop-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+  @keyframes cms-loop-breathe{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.035);filter:brightness(1.16)}}
+  @keyframes cms-loop-rotate{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+  @keyframes cms-loop-swing{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+  @keyframes cms-loop-drift{0%,100%{transform:translate(0,0)}25%{transform:translate(5px,-5px)}50%{transform:translate(0,-9px)}75%{transform:translate(-5px,-5px)}}
+  @keyframes cms-loop-shimmer{0%,100%{filter:brightness(1)}45%{filter:brightness(1.38)}60%{filter:brightness(1.12)}}
+  @keyframes cms-loop-scan{0%,100%{transform:translateX(-2.5%)}50%{transform:translateX(2.5%)}}
+  @media (prefers-reduced-motion:reduce){.cms-loop{animation:none !important}}
 </style>
 </head>
 <body>
@@ -848,6 +881,7 @@ A complete cricket broadcast graphics package exported from **Cricket Motion Stu
 5. Each graphic plays once and stops. Press ← / → to cycle graphics, R to replay, or send \`postMessage({type:'cms:show',graphic:'event-wicket'})\`. Add \`?loop=1\` only for intentional ambient previews.
 6. Overlay accents, panels and glows follow the two team colours in the match data. White and very dark kits are contrast-adjusted automatically so text stays readable.
 7. Each graphic carries a \`behavior\` field in \`animations/animations.json\`: \`one-shot\` plays its entrance, holds, then clears; \`persistent\` holds on screen until hidden or replaced.
+8. Any layer can carry an \`loop\` object, for example \`{"kind":"pulse","duration":2.4}\`, which keeps animating for as long as the layer is visible. Supported kinds: \`pulse\`, \`float\`, \`breathe\`, \`rotate\`, \`swing\`, \`drift\`, \`shimmer\`, \`scan\`. The studio respects \`prefers-reduced-motion\`.
 
 ## Files
 

@@ -136,8 +136,8 @@ export interface SceneElement {
   /** Optional animation when the resolved text changes on a live update. */
   liveAnim?: 'none' | 'flash' | 'pop';
   children?: SceneElement[];
-  /** static duration of a looping decorative animation in preview */
-  loop?: { kind: 'rotate' | 'pulse' | 'sweep'; duration: number };
+  /** Continuous loop animation that keeps running while the layer is on screen. */
+  loop?: { kind: 'rotate' | 'pulse' | 'sweep' | 'float' | 'breathe' | 'swing' | 'drift' | 'shimmer' | 'scan'; duration: number };
 }
 
 export interface Keyframe {

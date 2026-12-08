@@ -45,7 +45,7 @@ import {
   toast,
 } from '@/components/ui';
 import { cn, uid } from '@/lib/utils';
-import { ANIMATION_PRESETS } from '@/domain/animations';
+import { ANIMATION_PRESETS, LOOP_PRESETS, type LoopKind } from '@/domain/animations';
 import { elementText } from '@/renderer/GraphicsRenderer';
 import { solid } from '@/domain/scene';
 
@@ -108,6 +108,7 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
   const updateKeyframe = useEditor((s) => s.updateKeyframe);
   const deleteKeyframe = useEditor((s) => s.deleteKeyframe);
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
+  const setElementLoop = useEditor((s) => s.setElementLoop);
   const requestPreview = useEditor((s) => s.requestPreview);
   const setGraphicDuration = useEditor((s) => s.setGraphicDuration);
   const setGraphicBehavior = useEditor((s) => s.setGraphicBehavior);
@@ -732,6 +733,59 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                   <Field label="Duration"><NumberField value={graphic?.duration ?? 4} min={0.2} max={60} step={0.1} onChange={setGraphicDuration} suffix="s" /></Field>
                   <Field label="Frame rate"><Select value={graphic?.fps ?? 60} onChange={(e) => setFps(Number(e.target.value))}>{[24, 25, 30, 50, 60].map((f) => <option key={f} value={f}>{f} fps</option>)}</Select></Field>
                 </div>
+              </div>
+            </Section>
+
+            <Section title="All-time animation" action={<Badge tone={single.loop ? 'accent' : 'neutral'}>{single.loop ? single.loop.kind : 'off'}</Badge>}>
+              <div className="space-y-2">
+                <Field label="Loop preset" hint="runs continuously">
+                  <Select
+                    value={single.loop?.kind ?? ''}
+                    onChange={(e) => setElementLoop((e.target.value || null) as LoopKind | null)}
+                    className="h-6 text-[12px]"
+                  >
+                    <option value="">None</option>
+                    {LOOP_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </Select>
+                </Field>
+                {single.loop && (
+                  <Field label="Cycle length">
+                    <NumberField
+                      value={single.loop.duration}
+                      min={0.4}
+                      max={60}
+                      step={0.1}
+                      onChange={(v) => single.loop && setElementLoop(single.loop.kind, v)}
+                      suffix="s"
+                    />
+                  </Field>
+                )}
+                <div className="grid grid-cols-3 gap-1">
+                  {LOOP_PRESETS.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => setElementLoop(p.id)}
+                      title={p.description}
+                      className={cn(
+                        'rounded-[3px] border px-1 py-1 text-[12px] transition-colors',
+                        single.loop?.kind === p.id
+                          ? 'border-accent/60 bg-accent/15 text-select'
+                          : 'border-ink-700 bg-ink-850 text-muted hover:border-ink-600 hover:text-paper',
+                      )}
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[9px] leading-relaxed text-muted">
+                  Loops keep animating for as long as the layer is on screen, independent of the timeline. Set the graphic behavior to <span className="text-select">persistent</span> if it should stay up in OBS.
+                  {single.loop ? ` ${LOOP_PRESETS.find((p) => p.id === single.loop?.kind)?.description ?? ''}` : ''}
+                </p>
+                {single.loop && (
+                  <Button size="xs" variant="ghost" icon={<RotateCcw className="h-3 w-3" />} onClick={() => setElementLoop(null)} className="w-full">
+                    Remove loop
+                  </Button>
+                )}
               </div>
             </Section>
 

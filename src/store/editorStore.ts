@@ -11,7 +11,7 @@ import type {
   Theme,
   ThemeFonts,
 } from '@/domain/types';
-import { ANIMATION_PRESETS, graphicDuration, sampleTrack } from '@/domain/animations';
+import { ANIMATION_PRESETS, LOOP_PRESETS, graphicDuration, sampleTrack, type LoopKind } from '@/domain/animations';
 import { applyOneShotOutro, applyPersistentBehavior, graphicBehavior } from '@/domain/motion';
 import { nodesToPath, scaleOutline } from '@/domain/shapeNodes';
 import { kf } from '@/domain/scene';
@@ -92,6 +92,7 @@ export interface EditorState {
   updateKeyframe: (trackId: string, keyframeId: string, patch: Partial<Keyframe>) => void;
   deleteKeyframe: (trackId: string, keyframeId: string) => void;
   applyAnimationPreset: (presetId: string, targetId?: string) => void;
+  setElementLoop: (kind: LoopKind | null, duration?: number) => void;
   requestPreview: (ids: string[]) => void;
   applyInOut: (presetId?: string) => void;
   applyOutro: () => void;
@@ -795,6 +796,20 @@ export const useEditor = create<EditorState>((set, get) => {
       mutateGraphic((gr) => ({ ...gr, animations: next, duration: Math.max(gr.duration, preset.duration + 0.6 + ids.length * 0.07) }));
       set({ selectedIds: ids, loop: false });
       get().requestPreview(ids);
+    },
+
+    setElementLoop: (kind, duration) => {
+      const state = get();
+      const ids = state.selectedIds;
+      if (!ids.length) return;
+      if (!kind) {
+        get().updateElements(ids, { loop: undefined });
+        return;
+      }
+      const fallback = LOOP_PRESETS.find((p) => p.id === kind)?.duration ?? 3;
+      const seconds = Math.max(0.4, Math.min(60, duration ?? fallback));
+      get().updateElements(ids, { loop: { kind, duration: seconds } });
+      set({ loop: false });
     },
 
     requestPreview: (ids) => {

@@ -34,7 +34,7 @@ import {
 import type { Graphic, GraphicKey, SceneElement, Theme, UserTemplate } from '@/domain/types';
 import { GRAPHIC_KEYS } from '@/domain/types';
 import { BLOCKS, primitiveBlock, typeBlock } from '@/domain/components';
-import { ANIMATION_PRESETS } from '@/domain/animations';
+import { ANIMATION_PRESETS, LOOP_PRESETS } from '@/domain/animations';
 import { buildGraphic } from '@/domain/graphics';
 import { useEditor } from '@/store/editorStore';
 import { useBootstrap } from '@/hooks/useStudio';
@@ -116,6 +116,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
   const nudgeLayer = useEditor((s) => s.nudgeLayer);
   const updateElement = useEditor((s) => s.updateElement);
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
+  const setElementLoop = useEditor((s) => s.setElementLoop);
   const removeTracks = useEditor((s) => s.removeTracks);
   const upsertGraphic = useEditor((s) => s.upsertGraphic);
   const removeGraphic = useEditor((s) => s.removeGraphic);
@@ -663,6 +664,40 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
               </div>
             </div>
           ))}
+          <div>
+            <p className="mb-1 mt-3 text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">All-time loops</p>
+            <p className="mb-1.5 text-[12px] leading-snug text-muted">Keep layers animating the whole time they are on screen, independent of the timeline. Select one or more layers, then tap a loop.</p>
+            <div className="grid grid-cols-2 gap-1">
+              {LOOP_PRESETS.map((loop) => (
+                <button
+                  key={loop.id}
+                  disabled={!selectedIds.length}
+                  onClick={() => {
+                    setElementLoop(loop.id);
+                    toast('All-time loop', `${loop.name} · runs continuously`);
+                  }}
+                  title={loop.description}
+                  className="rounded-[4px] border border-ink-700 bg-ink-850 p-2 text-left transition-colors hover:border-accent/40 hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <span className="flex items-center justify-between">
+                    <span className="text-[12px] font-medium text-paper">{loop.name}</span>
+                    <span className="text-[12px] tabular-nums text-muted">{loop.duration.toFixed(1)}s</span>
+                  </span>
+                  <span className="mt-0.5 block text-[12px] leading-snug text-muted">{loop.description}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              disabled={!selectedIds.length}
+              onClick={() => {
+                setElementLoop(null);
+                toast('Loop removed', 'The layer keeps only its timeline motion.');
+              }}
+              className="mt-1 w-full rounded-[4px] border border-ink-700 bg-ink-850 px-2 py-1.5 text-[12px] text-muted transition-colors hover:border-ink-600 hover:text-paper disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Remove all-time loop
+            </button>
+          </div>
           {!!graphic?.animations.length && (
             <div className="pt-2">
               <p className="mb-1 text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">Active tracks</p>
