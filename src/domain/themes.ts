@@ -1,5 +1,5 @@
 import { buildAllGraphics } from './graphics';
-import type { Archetype, EntityPalette, Theme, ThemeFonts } from './types';
+import type { Archetype, EntityPalette, Graphic, Theme, ThemeFonts } from './types';
 
 interface Preset {
   slug: string;
@@ -119,7 +119,7 @@ export const FRESH_START = {
   name: 'Fresh start',
   tagline: 'A clean slate, ready for your own direction.',
   description:
-    'A neutral broadcast scaffold with calm type, a cool blue accent and no preset styling. Every layer, colour and motion cue is yours to define.',
+    'One empty 1920×1080 canvas with neutral type and a cool blue accent. No preset graphics, layers or motion — draw everything yourself.',
   palette: {
     bg: '#0b0d12',
     bgAlt: '#141922',
@@ -132,6 +132,25 @@ export const FRESH_START = {
   } satisfies EntityPalette,
   fonts: { display: 'Barlow Condensed', body: 'Barlow', numeric: 'Barlow Condensed' } satisfies ThemeFonts,
 };
+
+function blankCanvas(theme: Theme): Graphic {
+  return {
+    id: `graphic-${theme.id}-blank`,
+    key: 'custom-blank',
+    name: 'Blank canvas',
+    category: 'Custom',
+    width: 1920,
+    height: 1080,
+    background: null,
+    elements: [],
+    animations: [],
+    duration: 4,
+    fps: 60,
+    preset: 'custom',
+    description: `Empty 1920×1080 canvas for ${theme.name}`,
+    behavior: 'persistent',
+  };
+}
 
 const THEME_IDS = ['theme-neon-strike', 'theme-royal-premier', 'theme-stadium-edge', 'theme-t20-arena'];
 const AUTHORS = ['Cricket Motion Studio', 'Cricket Motion Studio', 'House of Edge', 'Cricket Motion Studio'];
@@ -202,7 +221,7 @@ export function createTheme(input: {
     updatedAt: new Date().toISOString(),
     coverColor: input.fresh ? FRESH_START.palette.accent : preset.coverColor,
   };
-  theme.graphics = buildAllGraphics(theme);
+  theme.graphics = input.fresh ? [blankCanvas(theme)] : buildAllGraphics(theme);
   return theme;
 }
 

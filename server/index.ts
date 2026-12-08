@@ -74,6 +74,9 @@ const fail = (res: express.Response, status: number, code: string, message: stri
  * components such as Replay appear without wiping the operator's work.
  */
 function withBuiltIns(theme: Theme): Theme {
+  // Fresh-start themes are intentionally empty. Only repair themes that were
+  // created from a full scaffold (or built-in starter theme).
+  if (theme.tags.includes('fresh')) return theme;
   const present = new Set(theme.graphics.map((graphic) => graphic.key));
   const missing = GRAPHIC_KEYS.filter((key) => !present.has(key));
   if (missing.length === 0) return theme;

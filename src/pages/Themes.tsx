@@ -60,7 +60,7 @@ export function ThemesPage() {
       });
       await invalidate();
       setCreateOpen(false);
-      toast('Theme created', `${theme.name} · ${theme.graphics.length} graphics generated.`);
+      toast('Theme created', fresh ? `${theme.name} · blank canvas ready.` : `${theme.name} · ${theme.graphics.length} graphics generated.`);
       navigate(`/studio/${theme.id}`);
     } catch (err) {
       toast('Could not create theme', err instanceof Error ? err.message : 'Unknown error', 'error');
@@ -243,7 +243,7 @@ export function ThemesPage() {
                 ))}
                 <span className="ml-2 min-w-0">
                   <span className="block text-[11px] font-medium text-paper">Fresh start</span>
-                  <span className="mt-0.5 block text-[9px] text-muted">Blank canvas · neutral palette and type, no preset styling</span>
+                  <span className="mt-0.5 block text-[9px] text-muted">One empty 1920×1080 canvas · no layers or motion</span>
                 </span>
               </span>
               {fresh && <Badge tone="accent">Selected</Badge>}
@@ -251,7 +251,9 @@ export function ThemesPage() {
           </div>
           <Field label="Description" hint="optional"><Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What is this identity for? Venue, league, tone…" /></Field>
           <div className="rounded-[4px] border border-ink-700 bg-ink-850 p-2 text-[9.5px] leading-relaxed text-muted">
-            The new theme is scaffolded with a main scoreboard, compact scoreboard, batting and bowling summaries, player/team intros, comparison, XI, points table, toss, result, match info and six event graphics. Everything is editable.
+            {fresh
+              ? 'Fresh start opens one empty 1920×1080 canvas with no graphics, layers or motion tracks. Draw shapes and build every graphic yourself.'
+              : 'The new theme is scaffolded with a main scoreboard, compact scoreboard, batting and bowling summaries, player/team intros, comparison, XI, points table, toss, result, match info and six event graphics. Everything is editable.'}
           </div>
         </div>
       </Modal>
