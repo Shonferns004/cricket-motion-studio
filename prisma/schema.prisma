@@ -1,0 +1,297 @@
+// Production PostgreSQL model for Cricket Motion Studio.
+// The local development app uses the JSON store in server/store.ts with the
+// same domain shapes. Generate a client with `npx prisma generate`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String?  @unique
+  name         String
+  role         String   @default("creator")
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  themes       Theme[]
+  listings     Listing[]
+  purchases    Purchase[]
+  reviews      Review[]
+}
+
+model Theme {
+  id          String         @id @default(cuid())
+  slug        String         @unique
+  name        String
+  tagline     String
+  description String
+  author      String
+  version     String         @default("1.0.0")
+  license     String
+  price       Int            @default(0)
+  status      String         @default("draft")
+  archetype   String
+  palette     Json
+  fonts       Json
+  tags        String[]
+  coverColor  String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  publishedAt DateTime?
+  ownerId     String?
+  owner       User?          @relation(fields: [ownerId], references: [id])
+  graphics    Graphic[]
+  versions    ThemeVersion[]
+  listing     Listing?
+  assets      Asset[]
+  @@index([status])
+}
+
+model ThemeVersion {
+  id        String   @id @default(cuid())
+  themeId   String
+  theme     Theme    @relation(fields: [themeId], references: [id], onDelete: Cascade)
+  version   String
+  notes     String
+  snapshot  Json
+  createdAt DateTime @default(now())
+  @@index([themeId])
+}
+
+model Graphic {
+  id        String   @id @default(cuid())
+  themeId   String
+  theme     Theme    @relation(fields: [themeId], references: [id], onDelete: Cascade)
+  key       String
+  name      String
+  category  String
+  width     Int      @default(1920)
+  height    Int      @default(1080)
+  fps       Int      @default(60)
+  duration  Float    @default(4)
+  preset    String
+  background Json?
+  elements  GraphicElement[]
+  animations Animation[]
+  @@unique([themeId, key])
+}
+
+model GraphicElement {
+  id        String      @id @default(cuid())
+  graphicId String
+  graphic   Graphic     @relation(fields: [graphicId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    GraphicElement? @relation("ElementTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  GraphicElement[] @relation("ElementTree")
+  name      String
+  type      String
+  x         Float
+  y         Float
+  width     Float
+  height    Float
+  rotation  Float       @default(0)
+  opacity   Float       @default(1)
+  visible   Boolean     @default(true)
+  locked    Boolean     @default(false)
+  bind      String?
+  text      String?
+  src       String?
+  pathData  String?
+  style     Json
+  order     Int
+  @@index([graphicId])
+}
+
+model Animation {
+  id        String   @id @default(cuid())
+  graphicId String
+  graphic   Graphic  @relation(fields: [graphicId], references: [id], onDelete: Cascade)
+  elementId String
+  name      String
+  keyframes Json
+  @@index([graphicId])
+}
+
+model Asset {
+  id        String   @id @default(cuid())
+  name      String
+  kind      String
+  src       String
+  tags      String[]
+  license   String?
+  size      String?
+  themeId   String?
+  theme     Theme?   @relation(fields: [themeId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  name      String
+  shortName String
+  color     String
+  color2    String
+  logo      String?
+  players   Player[]
+  homeMatches Match[] @relation("HomeTeam")
+  awayMatches Match[] @relation("AwayTeam")
+}
+
+model Player {
+  id            String  @id @default(cuid())
+  name          String
+  shortName     String?
+  teamId        String
+  team          Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  role          String
+  country       String?
+  battingStyle  String?
+  bowlingStyle  String?
+  portrait      String?
+  jersey        Int?
+  stats         Json?
+  form          Int[]
+  @@index([teamId])
+}
+
+model Match {
+  id            String   @id @default(cuid())
+  themeId       String?
+  tournament    String
+  format        String
+  venue         String
+  city          String
+  date          DateTime
+  status        String
+  statusText    String
+  homeTeamId    String
+  homeTeam      Team     @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  awayTeamId    String
+  awayTeam      Team     @relation("AwayTeam", fields: [awayTeamId], references: [id])
+  currentInnings Int     @default(1)
+  target        Int?
+  result        String?
+  winnerId      String?
+  featuredPlayerId String?
+  tossWinnerId  String?
+  tossDecision  String?
+  officials     Json?
+  pitchReport   String?
+  scheduleNote  String?
+  updatedAt     DateTime @updatedAt
+  innings       Innings[]
+  events        BallEvent[]
+  @@index([status])
+}
+
+model Innings {
+  id            String  @id @default(cuid())
+  matchId       String
+  match         Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  number        Int
+  battingTeamId String
+  bowlingTeamId String
+  runs          Int     @default(0)
+  wickets       Int     @default(0)
+  balls         Int     @default(0)
+  target        Int?
+  batters       Json
+  bowler        Json?
+  extras        Int     @default(0)
+  partnershipRuns Int   @default(0)
+  partnershipBalls Int  @default(0)
+  @@unique([matchId, number])
+}
+
+model BallEvent {
+  id             String  @id @default(cuid())
+  matchId        String
+  match          Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  inningsNumber  Int
+  seq            Int
+  batterId       String?
+  bowlerId       String?
+  runs           Int     @default(0)
+  extras         Int     @default(0)
+  extraType      String?
+  isWicket       Boolean @default(false)
+  wicketType     String?
+  createdAt      DateTime @default(now())
+  @@index([matchId, seq])
+}
+
+model Listing {
+  id          String   @id @default(cuid())
+  themeId     String   @unique
+  theme       Theme    @relation(fields: [themeId], references: [id], onDelete: Cascade)
+  title       String
+  slug        String   @unique
+  summary     String
+  description String
+  category    String
+  price       Int      @default(0)
+  license     String
+  author      String
+  authorId    String?
+  authorUser  User?    @relation(fields: [authorId], references: [id])
+  rating      Float    @default(0)
+  ratingCount Int      @default(0)
+  sales       Int      @default(0)
+  featured    Boolean  @default(false)
+  status      String   @default("draft")
+  version     String
+  previews    String[]
+  tags        String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  reviews     Review[]
+  purchases   Purchase[]
+  @@index([status, category])
+}
+
+model Purchase {
+  id         String   @id @default(cuid())
+  listingId  String
+  listing    Listing  @relation(fields: [listingId], references: [id])
+  buyerId    String?
+  buyer      User?    @relation(fields: [buyerId], references: [id])
+  buyerName  String
+  price      Int
+  license    String
+  status     String   @default("pending")
+  provider   String?
+  providerRef String?
+  createdAt  DateTime @default(now())
+  licenseRecord License?
+  @@index([listingId])
+}
+
+model License {
+  id         String   @id @default(cuid())
+  purchaseId String   @unique
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  listingId  String
+  key        String   @unique
+  licensee   String
+  scope      String
+  issuedAt   DateTime @default(now())
+  expiresAt  DateTime?
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id])
+  authorName String
+  rating    Int
+  body      String
+  createdAt DateTime @default(now())
+  @@index([listingId])
+}

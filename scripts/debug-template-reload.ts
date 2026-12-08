@@ -1,0 +1,17 @@
+﻿import { chromium } from 'playwright-core';
+const b = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true, args: ['--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+await p.goto('http://localhost:5173/studio/theme-neon-strike', { waitUntil: 'networkidle' });
+await p.waitForTimeout(800);
+await p.locator('button[title="Templates"]').click();
+await p.locator('button', { hasText: 'Add template' }).click();
+await p.waitForTimeout(300);
+await p.locator('button', { hasText: 'Full HD' }).first().click();
+await p.waitForTimeout(1800);
+const url = p.url();
+console.log('url before reload', url);
+await p.reload({ waitUntil: 'networkidle' });
+await p.waitForTimeout(1400);
+console.log('select after reload', await p.locator('select').nth(1).inputValue());
+console.log('url after reload', p.url());
+await b.close();

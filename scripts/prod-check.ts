@@ -1,0 +1,14 @@
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true, args: ['--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+page.on('pageerror', (e) => console.log('PAGE EXCEPTION', e.message));
+await page.goto('http://localhost:8790/', { waitUntil: 'networkidle' });
+await page.waitForSelector('text=Neon Strike', { timeout: 30000 });
+await page.waitForTimeout(4500);
+await page.screenshot({ path: '.impeccable/review/prod-dashboard.png' });
+await page.setViewportSize({ width: 1920, height: 1080 });
+await page.goto('http://localhost:8790/output/theme-neon-strike/scoreboard?backdrop=1&t=4', { waitUntil: 'networkidle' });
+await page.waitForTimeout(700);
+await page.screenshot({ path: '.impeccable/review/prod-output.png' });
+console.log('title', await page.title());
+await browser.close();

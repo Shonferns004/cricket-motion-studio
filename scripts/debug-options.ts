@@ -1,0 +1,10 @@
+﻿import { chromium } from 'playwright-core';
+const b = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true, args: ['--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+await p.goto('http://localhost:5173/studio/theme-neon-strike', { waitUntil: 'networkidle' });
+await p.waitForTimeout(800);
+const opts = await p.locator('select').nth(1).locator('option').evaluateAll((els) => els.map((e) => e.value));
+console.log('options', opts.join(', '));
+console.log('localStorage keys', await p.evaluate(() => Object.keys(localStorage)));
+console.log('draft?', await p.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('draft') || k.includes('theme')).map((k) => [k, localStorage.getItem(k)?.length])));
+await b.close();

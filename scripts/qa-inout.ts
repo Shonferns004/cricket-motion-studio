@@ -1,0 +1,28 @@
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true, args: ['--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+page.on('pageerror', (e) => console.log('PAGE EXCEPTION', e.message));
+await page.goto('http://localhost:5173/animation/theme-neon-strike?graphic=event-six', { waitUntil: 'networkidle' });
+await page.waitForSelector('text=Motion preview', { timeout: 30000 });
+await page.waitForTimeout(1200);
+console.log('loop button', await page.locator('button[aria-label="Loop playback"]').count());
+console.log('plays once label', await page.locator('text=Plays once').count());
+await page.screenshot({ path: '.impeccable/review/inout-before.png' });
+const play = page.locator('button[aria-label="Play (K)"]').first();
+console.log('play buttons', await play.count());
+if (await play.count()) await play.click();
+await page.waitForTimeout(900);
+await page.screenshot({ path: '.impeccable/review/inout-mid.png' });
+await page.waitForTimeout(4200);
+console.log('after play, play button', await page.locator('button[aria-label="Play (K)"]').count(), 'pause button', await page.locator('button[aria-label="Pause (K)"]').count());
+const stageText = await page.locator('[class*="rounded-[5px]"]').filter({ hasText: 'SIX' }).count();
+console.log('stage text nodes with SIX', stageText);
+await page.screenshot({ path: '.impeccable/review/inout-after.png' });
+// Apply in/out to all layers
+await page.locator('button', { hasText: 'In + Out' }).first().click();
+await page.waitForTimeout(600);
+const trackNames = await page.locator('text=in/out').count();
+console.log('in/out track labels', trackNames);
+console.log('duration after in/out', await page.locator('input[value]').count());
+await page.screenshot({ path: '.impeccable/review/inout-applied.png' });
+await browser.close();
