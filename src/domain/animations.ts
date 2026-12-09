@@ -103,6 +103,8 @@ export interface LoopPresetDefinition {
 /** All-time loops: applied as continuous CSS animation, independent of the timeline. */
 export const LOOP_PRESETS: LoopPresetDefinition[] = [
   { id: 'pulse', name: 'Pulse', description: 'Soft scale heartbeat that keeps the layer alive.', duration: 2.4 },
+  { id: 'fade', name: 'Fade', description: 'Soft opacity pulse for ghosted layers and side repeats.', duration: 3 },
+  { id: 'cinematic', name: 'Cinematic', description: 'Slow push with a gentle brightness breathe for hero layers.', duration: 6 },
   { id: 'float', name: 'Float', description: 'Gentle vertical hover, useful for badges and crests.', duration: 3.6 },
   { id: 'breathe', name: 'Breathe', description: 'Scale and brightness breathing for glowing panels.', duration: 3.2 },
   { id: 'rotate', name: 'Rotate', description: 'Continuous linear rotation for rings and loaders.', duration: 8 },
@@ -282,6 +284,114 @@ export const ANIMATION_PRESETS: PresetDefinition[] = [
       kf(0, { x: el.x, y: el.y, opacity: 0, rotation: 12, scale: 0.7 }, 'none'),
       kf(0.35, { x: el.x, y: el.y, opacity: 1, rotation: -3, scale: 1.03 }, 'power2.out'),
       kf(0.55, { x: el.x, y: el.y, opacity: 1, rotation: 0, scale: 1 }, 'power2.out'),
+    ]),
+  ),
+  preset('diagonal-reveal', 'Diagonal reveal', 'A diagonal slide with a short rotational settle.', 'Reveal', 0.85, (el) =>
+    track(el, 'Diagonal reveal', [
+      kf(0, { x: el.x - 120, y: el.y + 40, opacity: 0, rotation: -2 }, 'none'),
+      kf(0.55, { x: el.x + 6, y: el.y - 2, opacity: 1, rotation: 0.4 }, 'power4.out'),
+      kf(0.85, { x: el.x, y: el.y, opacity: 1, rotation: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('curtain-reveal', 'Curtain reveal', 'Falls in from above with a soft blur burn-off.', 'Reveal', 0.9, (el) =>
+    track(el, 'Curtain reveal', [
+      kf(0, { x: el.x, y: el.y - 90, opacity: 0, scale: 0.98, blur: 12 }, 'none'),
+      kf(0.7, { x: el.x, y: el.y + 6, opacity: 1, scale: 1, blur: 0 }, 'power3.out'),
+      kf(0.9, { x: el.x, y: el.y, opacity: 1, scale: 1, blur: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('zoom-soft', 'Soft zoom', 'A restrained push from depth for panels and cards.', 'Reveal', 0.8, (el) =>
+    track(el, 'Soft zoom', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, scale: 0.9, blur: 6 }, 'none'),
+      kf(0.8, { x: el.x, y: el.y, opacity: 1, scale: 1, blur: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('snap-in', 'Snap in', 'Fast lateral snap with a small overshoot.', 'Energy', 0.55, (el) =>
+    track(el, 'Snap in', [
+      kf(0, { x: el.x - 70, y: el.y, opacity: 0, scale: 0.96 }, 'none'),
+      kf(0.35, { x: el.x + 10, y: el.y, opacity: 1, scale: 1.02 }, 'power3.out'),
+      kf(0.55, { x: el.x, y: el.y, opacity: 1, scale: 1 }, 'power2.out'),
+    ]),
+  ),
+  preset('bounce-land', 'Bounce land', 'Playful drop with a soft bounce landing.', 'Energy', 0.9, (el) =>
+    track(el, 'Bounce land', [
+      kf(0, { x: el.x, y: el.y - 120, opacity: 0, scale: 1.02 }, 'none'),
+      kf(0.62, { x: el.x, y: el.y + 8, opacity: 1, scale: 0.99 }, 'power2.out'),
+      kf(0.9, { x: el.x, y: el.y, opacity: 1, scale: 1 }, 'back.out(1.7)'),
+    ]),
+  ),
+  preset('whip-in', 'Whip in', 'Fast horizontal whip that settles hard on the grid.', 'Energy', 0.6, (el) =>
+    track(el, 'Whip in', [
+      kf(0, { x: el.x - 200, y: el.y, opacity: 0, blur: 10 }, 'none'),
+      kf(0.4, { x: el.x + 12, y: el.y, opacity: 1, blur: 0 }, 'power4.out'),
+      kf(0.6, { x: el.x, y: el.y, opacity: 1, blur: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('soft-focus', 'Soft focus', 'Blur-to-sharp reveal for portraits and headlines.', 'Editorial', 1, (el) =>
+    track(el, 'Soft focus', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, scale: 1.03, blur: 18 }, 'none'),
+      kf(0.6, { x: el.x, y: el.y, opacity: 1, scale: 1.01, blur: 2 }, 'power2.out'),
+      kf(1, { x: el.x, y: el.y, opacity: 1, scale: 1, blur: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('press-in', 'Press in', 'A subtle scale press that feels printed.', 'Editorial', 0.65, (el) =>
+    track(el, 'Press in', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, scale: 1.12 }, 'none'),
+      kf(0.45, { x: el.x, y: el.y, opacity: 1, scale: 0.99 }, 'power3.out'),
+      kf(0.65, { x: el.x, y: el.y, opacity: 1, scale: 1 }, 'power2.out'),
+    ]),
+  ),
+  preset('count-flash', 'Count flash', 'Quick numeric pop for changing values and totals.', 'Data', 0.45, (el) =>
+    track(el, 'Count flash', [
+      kf(0, { x: el.x, y: el.y, opacity: 0.4, scale: 1.16 }, 'none'),
+      kf(0.2, { x: el.x, y: el.y, opacity: 1, scale: 0.98 }, 'power2.out'),
+      kf(0.45, { x: el.x, y: el.y, opacity: 1, scale: 1 }, 'power2.out'),
+    ]),
+  ),
+  preset('ticker-nudge', 'Ticker nudge', 'Short horizontal nudge for stat strips and tickers.', 'Data', 0.5, (el) =>
+    track(el, 'Ticker nudge', [
+      kf(0, { x: el.x - 26, y: el.y, opacity: 0 }, 'none'),
+      kf(0.3, { x: el.x + 4, y: el.y, opacity: 1 }, 'power3.out'),
+      kf(0.5, { x: el.x, y: el.y, opacity: 1 }, 'power2.out'),
+    ]),
+  ),
+  preset('stamp-down', 'Stamp down', 'Hard stamp from above for wickets and milestones.', 'Event', 0.55, (el) =>
+    track(el, 'Stamp down', [
+      kf(0, { x: el.x, y: el.y - 140, opacity: 0, scale: 1.35, rotation: -4 }, 'none'),
+      kf(0.3, { x: el.x, y: el.y + 10, opacity: 1, scale: 0.97, rotation: 1 }, 'power4.out'),
+      kf(0.55, { x: el.x, y: el.y, opacity: 1, scale: 1, rotation: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('double-beat', 'Double beat', 'Two quick pulses before the layer settles.', 'Event', 0.8, (el) =>
+    track(el, 'Double beat', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, scale: 1 }, 'none'),
+      kf(0.15, { x: el.x, y: el.y, opacity: 1, scale: 1.12 }, 'power2.out'),
+      kf(0.35, { x: el.x, y: el.y, opacity: 1, scale: 0.96 }, 'none'),
+      kf(0.55, { x: el.x, y: el.y, opacity: 1, scale: 1.06 }, 'none'),
+      kf(0.8, { x: el.x, y: el.y, opacity: 1, scale: 1 }, 'power2.out'),
+    ]),
+  ),
+  preset('event-strip', 'Event strip', 'A clean fade-and-settle for full-width strips and bands.', 'Reveal', 0.55, (el) =>
+    track(el, 'Event strip', [
+      kf(0, { x: el.x, y: el.y + 14, opacity: 0, scale: 0.985 }, 'none'),
+      kf(0.55, { x: el.x, y: el.y, opacity: 1, scale: 1 }, 'power3.out'),
+    ]),
+  ),
+  preset('clean-in', 'Clean in', 'A simple fade with a barely-there scale settle. No blur, no slide.', 'Reveal', 0.45, (el) =>
+    track(el, 'Clean in', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, scale: 0.99 }, 'none'),
+      kf(0.45, { x: el.x, y: el.y, opacity: 1, scale: 1 }, 'power2.out'),
+    ]),
+  ),
+  preset('ghost-in', 'Ghost in', 'Soft blur-to-sharp fade for echo layers and side repeats.', 'Reveal', 0.7, (el) =>
+    track(el, 'Ghost in', [
+      kf(0, { x: el.x, y: el.y, opacity: 0, scale: 0.97, blur: 10 }, 'none'),
+      kf(0.7, { x: el.x, y: el.y, opacity: 1, scale: 1, blur: 0 }, 'power2.out'),
+    ]),
+  ),
+  preset('particle-splash', 'Particle splash', 'Blue and white confetti burst from the selected layer.', 'Event', 1.2, (el) =>
+    track(el, 'Particle splash', [
+      kf(0, { x: el.x, y: el.y, opacity: 1, scale: 1 }, 'none'),
     ]),
   ),
 ];

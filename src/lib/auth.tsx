@@ -1,11 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { api, ApiError, type AuthConfig } from './api';
-import { getSupabase } from './supabase';
+import { getSupabase, resetRealtimeConfig } from './supabase';
 import { setAccessToken } from './authToken';
 import type { StudioProfile } from '@/domain/types';
 
 export type AuthStatus = 'loading' | 'disabled' | 'signedOut' | 'signedIn';
+
+/**
+ * The Supabase config is cached for the session so Realtime does not refetch it
+ * on every call. If the server was started (or its env fixed) after the tab
+ * loaded, that cache can still say "disabled"; drop it once and retry.
+ */
+async function resolveAuthClient() {
+  let client = await getSupabase();
+  if (!client) {
+    resetRealtimeConfig();
+    client = await getSupabase();
+  }
+  return client;
+}
 
 interface AuthContextValue {
   status: AuthStatus;
@@ -52,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const message = err instanceof Error ? err.message : 'Could not open your studio profile.';
       setError(message);
       if (err instanceof ApiError && err.status === 401) {
-        const client = await getSupabase();
+        const client = await resolveAuthClient();
         await client?.auth.signOut();
       }
       setAccessToken(null);
@@ -74,9 +88,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setStatus('disabled');
           return;
         }
-        const client = await getSupabase();
+        const client = await resolveAuthClient();
         if (!client) {
-          setError('Supabase Auth is not reachable from this deployment. Check the public key.');
+          setError(
+            nextConfig.reason
+              ? `Supabase Auth is not configured: ${nextConfig.reason}`
+              : 'Supabase Auth is not reachable from this deployment. Check the public key.',
+          );
           setStatus('signedOut');
           return;
         }
@@ -103,8 +121,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string) => {
-      const client = await getSupabase();
-      if (!client) throw new Error('Supabase Auth is not configured.');
+      const client = await resolveAuthClient();
+      if (!client) {
+        throw new Error(
+          'Supabase Auth is not configured. Set SUPABASE_PUBLISHABLE_KEY (or SUPABASE_ANON_KEY) on the server, restart it, then reload this page.',
+        );
+      }
       signingIn.current = true;
       try {
         const { data, error: authError } = await client.auth.signInWithPassword({
@@ -129,7 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    const client = await getSupabase();
+    const client = await resolveAuthClient();
     await client?.auth.signOut();
     setAccessToken(null);
     setSession(null);

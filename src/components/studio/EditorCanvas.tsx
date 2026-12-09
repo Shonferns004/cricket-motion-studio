@@ -147,11 +147,14 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
     if (!previewRequest) return;
     const tracks = graphicRef.current.animations.filter((a) => previewRequest.ids.includes(a.elementId));
     if (!tracks.length) return;
-    const end = Math.max(...tracks.flatMap((t) => t.keyframes.map((k) => k.time)), 0.2) + 0.25;
-    const start = performance.now();
+    const times = tracks.flatMap((t) => t.keyframes.map((k) => k.time));
+    if (!times.length) return;
+    const startAt = Math.min(...times, 0);
+    const end = Math.max(...times, 0.2) + 0.25;
+    const started = performance.now();
     let raf = 0;
     const tick = (now: number) => {
-      const t = Math.min(end, (now - start) / 1000);
+      const t = Math.min(end, startAt + (now - started) / 1000);
       setSoloPreview({ ids: previewRequest.ids, time: t });
       if (t < end) {
         raf = requestAnimationFrame(tick);

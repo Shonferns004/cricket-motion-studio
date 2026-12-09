@@ -35,6 +35,7 @@ import {
   Field,
   IconButton,
   Input,
+  Modal,
   NumberField,
   Section,
   Segmented,
@@ -46,12 +47,18 @@ import {
 } from '@/components/ui';
 import { cn, uid } from '@/lib/utils';
 import { ANIMATION_PRESETS, LOOP_PRESETS, type LoopKind } from '@/domain/animations';
-import { elementText } from '@/renderer/GraphicsRenderer';
+import { elementText, hexLuminance } from '@/renderer/GraphicsRenderer';
 import { solid } from '@/domain/scene';
+import { parseElementSpec } from '@/lib/elementSpec';
 
 const EASINGS: EasingName[] = ['power2.out', 'power3.out', 'power4.out', 'power2.inOut', 'back.out(1.7)', 'elastic.out(1,0.5)', 'none', 'steps(4)'];
 
 const FONTS = ['Barlow', 'Barlow Condensed', 'Bebas Neue', 'Chakra Petch', 'Cinzel', 'Anton', 'Orbitron', 'Sora'];
+
+const SPEC_EXAMPLE = `Slash — Text
+X = 970, Y = 82, W = 30, H = 52
+Text: /.
+Barlow Condensed, 34, 700, #5A6066, align center`;
 
 const BINDS = [
   ['Teams', ['home.name', 'home.short', 'home.score', 'home.overs', 'home.rr', 'home.logo', 'home.color', 'away.name', 'away.short', 'away.score', 'away.overs', 'away.rr', 'away.logo', 'away.color']],
@@ -79,10 +86,13 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
   const [tab, setTab] = useState<'design' | 'theme'>('design');
   const [radiiLinked, setRadiiLinked] = useState(true);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [specOpen, setSpecOpen] = useState(false);
+  const [specText, setSpecText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const t = themeMode ?? theme;
 
   const updateElement = useEditor((s) => s.updateElement);
+  const addElement = useEditor((s) => s.addElement);
   const updateElements = useEditor((s) => s.updateElements);
   const updateStyle = useEditor((s) => s.updateStyle);
   const updateStyleLive = useEditor((s) => s.updateStyleLive);
@@ -104,10 +114,14 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
   const setFonts = useEditor((s) => s.setFonts);
   const setPaletteColor = useEditor((s) => s.setPaletteColor);
   const playhead = useEditor((s) => s.playhead);
+  const setPlayhead = useEditor((s) => s.setPlayhead);
+  const selectedKeyframe = useEditor((s) => s.selectedKeyframe);
+  const setSelectedKeyframe = useEditor((s) => s.setSelectedKeyframe);
   const addKeyframe = useEditor((s) => s.addKeyframe);
   const updateKeyframe = useEditor((s) => s.updateKeyframe);
   const deleteKeyframe = useEditor((s) => s.deleteKeyframe);
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
+  const applyOutro = useEditor((s) => s.applyOutro);
   const setElementLoop = useEditor((s) => s.setElementLoop);
   const requestPreview = useEditor((s) => s.requestPreview);
   const setGraphicDuration = useEditor((s) => s.setGraphicDuration);
@@ -122,6 +136,9 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
   const ids = selected.map((e) => e.id);
   const track = single ? graphic?.animations.find((a) => a.elementId === single.id) : undefined;
   const previewData = useMemo(() => buildMatchView(defaultMatchForTheme(t.id)), [t.id]);
+  const paletteLight = (hexLuminance(t.palette.bgAlt ?? t.palette.bg) ?? 0) > 0.62;
+  const defaultChipFill = paletteLight ? '#E2E8F0' : '#3A4150';
+  const defaultChipInk = paletteLight ? '#0F172A' : '#FFFFFF';
 
   const patch = (p: Partial<SceneElement>) => {
     if (single) updateElement(single.id, p);
@@ -143,6 +160,18 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
   const gradient = filled?.type === 'linear' || filled?.type === 'radial' ? filled : null;
   const radii = single?.style.radii ?? [0, 0, 0, 0];
   const strokes = single?.style.strokes ?? [];
+
+  const specResult = useMemo(
+    () => (specText.trim() ? parseElementSpec(specText, t) : null),
+    [specText, t],
+  );
+
+  const createFromSpec = () => {
+    if (!specResult?.element) return;
+    addElement(specResult.element);
+    toast('Element added', `${specResult.element.name} · ${specResult.typeLabel ?? specResult.element.type}`);
+    setSpecText('');
+  };
 
   const setFillType = (type: 'solid' | 'linear' | 'radial') => {
     if (!single) return;
@@ -188,13 +217,18 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
             Theme
           </button>
         </div>
-        {single ? (
-          <Badge tone="cyan">{single.type}</Badge>
-        ) : selected.length > 1 ? (
-          <Badge tone="accent">{selected.length} layers</Badge>
-        ) : (
-          <Badge>No selection</Badge>
-        )}
+        <div className="flex items-center gap-1.5">
+          <IconButton label="Add element from spec" size="xs" onClick={() => setSpecOpen(true)}>
+            <Plus className="h-3.5 w-3.5" />
+          </IconButton>
+          {single ? (
+            <Badge tone="cyan">{single.type}</Badge>
+          ) : selected.length > 1 ? (
+            <Badge tone="accent">{selected.length} layers</Badge>
+          ) : (
+            <Badge>No selection</Badge>
+          )}
+        </div>
       </div>
 
       <div
@@ -567,13 +601,13 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
                   <Field label="Chip fill">
                     <ColorField
-                      value={single.over?.chipColor ?? '#C6CACC'}
+                      value={single.over?.chipColor ?? defaultChipFill}
                       onChange={(chipColor) => patch({ over: { ...single.over, chipColor } })}
                     />
                   </Field>
                   <Field label="Chip text">
                     <ColorField
-                      value={single.over?.chipInk ?? '#1B1E20'}
+                      value={single.over?.chipInk ?? defaultChipInk}
                       onChange={(chipInk) => patch({ over: { ...single.over, chipInk } })}
                     />
                   </Field>
@@ -598,6 +632,7 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                 </div>
                 <p className="mt-2 rounded-[3px] border border-select/20 bg-select/5 px-1.5 py-1 text-[10.5px] leading-snug text-select/80">
                   The editor shows sample balls. CrikApp/OBS replace them with the live over and hide the row at 0.0.
+                  Faint <span className="font-mono">1</span>/dot chips? Set <strong>Chip fill</strong> and <strong>Chip text</strong> here — defaults follow the theme's light/dark palette. Select the THIS OVER layer itself, not the parent group.
                 </p>
               </Section>
             )}
@@ -699,28 +734,79 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                     {ANIMATION_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </Select>
                 </div>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  icon={<Play className="h-3 w-3" />}
-                  disabled={!track}
-                  onClick={() => requestPreview([single.id])}
-                  className="w-full"
-                >
-                  Preview motion
-                </Button>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    icon={<Play className="h-3 w-3" />}
+                    disabled={!track}
+                    onClick={() => requestPreview([single.id])}
+                    className="flex-1"
+                  >
+                    Preview motion
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    icon={<ArrowDownToLine className="h-3 w-3" />}
+                    onClick={applyOutro}
+                    className="flex-1"
+                    title="Add a clean fade-out at the end"
+                  >
+                    Clean out
+                  </Button>
+                </div>
                 {track ? (
                   <div className="space-y-1">
                     {[...track.keyframes].sort((a, b) => a.time - b.time).map((k) => (
-                      <div key={k.id} className="flex items-center gap-1 rounded-[3px] border border-ink-700 bg-ink-850 px-1.5 py-1">
+                      <div
+                        key={k.id}
+                        onClick={() => {
+                          setSelectedKeyframe({ trackId: track.id, keyId: k.id, elementId: single.id });
+                          setPlayhead(k.time);
+                        }}
+                        className={cn(
+                          'flex cursor-pointer items-center gap-1 rounded-[3px] border px-1.5 py-1',
+                          selectedKeyframe?.keyId === k.id ? 'border-select/60 bg-select/10' : 'border-ink-700 bg-ink-850',
+                        )}
+                      >
                         <span className="h-2 w-2 rotate-45 border border-white/30 bg-select" />
                         <NumberField value={k.time} step={0.05} min={0} max={graphic?.duration ?? 10} onChange={(v) => updateKeyframe(track.id, k.id, { time: v })} className="w-[58px]" suffix="s" />
                         <Select value={k.easing} onChange={(e) => updateKeyframe(track.id, k.id, { easing: e.target.value as EasingName })} className="h-6 flex-1 text-[12px]">
                           {EASINGS.map((e) => <option key={e} value={e}>{e}</option>)}
                         </Select>
-                        <IconButton label="Delete keyframe" size="xs" onClick={() => deleteKeyframe(track.id, k.id)}><Trash2 className="h-3 w-3" /></IconButton>
+                        <IconButton label="Delete keyframe" size="xs" onClick={(e) => { e.stopPropagation(); deleteKeyframe(track.id, k.id); }}><Trash2 className="h-3 w-3" /></IconButton>
                       </div>
                     ))}
+                    {(() => {
+                      const active = (selectedKeyframe?.trackId === track.id
+                        ? track.keyframes.find((k) => k.id === selectedKeyframe.keyId)
+                        : null) ?? [...track.keyframes].sort((a, b) => a.time - b.time)[0];
+                      if (!active) return null;
+                      const props = active.props;
+                      const setProp = (key: 'x' | 'y' | 'w' | 'h' | 'rotation' | 'scale' | 'opacity' | 'blur', value: number) =>
+                        updateKeyframe(track.id, active.id, { props: { ...props, [key]: value } });
+                      return (
+                        <div className="rounded-[4px] border border-ink-700 bg-ink-850 p-2">
+                          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                            Keyframe values · {active.time.toFixed(2)}s
+                          </p>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <Field label="X"><NumberField value={props.x ?? single.x} onChange={(v) => setProp('x', v)} /></Field>
+                            <Field label="Y"><NumberField value={props.y ?? single.y} onChange={(v) => setProp('y', v)} /></Field>
+                            <Field label="Width"><NumberField value={props.w ?? single.w} min={1} onChange={(v) => setProp('w', v)} /></Field>
+                            <Field label="Height"><NumberField value={props.h ?? single.h} min={1} onChange={(v) => setProp('h', v)} /></Field>
+                            <Field label="Rotation"><NumberField value={props.rotation ?? single.rotation} min={-360} max={360} step={1} onChange={(v) => setProp('rotation', v)} suffix="°" /></Field>
+                            <Field label="Scale"><NumberField value={props.scale ?? 1} min={0.05} max={4} step={0.01} onChange={(v) => setProp('scale', v)} /></Field>
+                            <Field label="Opacity"><NumberField value={props.opacity ?? 1} min={0} max={1} step={0.01} onChange={(v) => setProp('opacity', v)} /></Field>
+                            <Field label="Blur"><NumberField value={props.blur ?? 0} min={0} max={60} step={1} onChange={(v) => setProp('blur', v)} suffix="px" /></Field>
+                          </div>
+                          <p className="mt-1.5 text-[10px] leading-snug text-muted">
+                            Click a key above to edit it. Values apply only at that time.
+                          </p>
+                        </div>
+                      );
+                    })()}
                     <div className="flex items-center gap-1">
                       <Button size="xs" variant="ghost" icon={<Copy className="h-3 w-3" />} onClick={() => copyKeyframes(single.id)}>Copy keys</Button>
                       <Button size="xs" variant="ghost" icon={<RotateCcw className="h-3 w-3" />} onClick={() => pasteKeyframes(single.id)}>Paste</Button>
@@ -804,6 +890,61 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
           </>
         )}
       </div>
+
+      <Modal
+        open={specOpen}
+        onClose={() => setSpecOpen(false)}
+        title="Add element from spec"
+        description="Paste a text or shape definition and create the layer."
+        width="max-w-[520px]"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setSpecOpen(false)}>Close</Button>
+            <Button variant="primary" icon={<Plus className="h-3.5 w-3.5" />} onClick={createFromSpec} disabled={!specResult?.element}>
+              Create element
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          <Textarea
+            autoFocus
+            rows={8}
+            value={specText}
+            onChange={(e) => setSpecText(e.target.value)}
+            placeholder={SPEC_EXAMPLE}
+            className="min-h-[150px] font-mono text-[11px] leading-relaxed"
+            spellCheck={false}
+          />
+          <div className="flex items-center justify-between">
+            <button onClick={() => setSpecText(SPEC_EXAMPLE)} className="text-[11px] text-muted hover:text-paper">
+              Use example
+            </button>
+            <span className="text-[11px] text-muted">Text · Rectangle · Circle · Line · Polygon…</span>
+          </div>
+          {specResult?.element ? (
+            <div className="rounded-[5px] border border-ink-700 bg-ink-900/60 p-2.5">
+              <p className="text-[12px] font-medium text-paper">
+                {specResult.element.name} <span className="font-normal text-muted">· {specResult.typeLabel}</span>
+              </p>
+              <p className="mt-0.5 text-[11px] tabular-nums text-muted">
+                X {specResult.element.x} · Y {specResult.element.y} · W {specResult.element.w} · H {specResult.element.h}
+              </p>
+              <p className="text-[11px] text-muted">
+                {specResult.element.type === 'text' ? (
+                  <>Text “{specResult.element.text}” · {specResult.element.style.fontFamily} {specResult.element.style.fontSize} · {specResult.element.style.fontWeight} · {specResult.element.style.color} · {specResult.element.style.textAlign}</>
+                ) : (
+                  <>Fill {paintColor(specResult.element.style.fill)} · {specResult.element.style.strokes?.[0] ? `Stroke ${specResult.element.style.strokes[0].color}` : 'No stroke'}{specResult.element.style.radii?.[0] ? ` · Radius ${specResult.element.style.radii[0]}` : ''}{specResult.element.style.clipPath ? ' · Clip path' : ''}{specResult.element.style.shadow ? ` · Shadow Y${specResult.element.style.shadow.y} B${specResult.element.style.shadow.blur}` : ''}</>
+                )}
+              </p>
+            </div>
+          ) : specText.trim() ? (
+            <p className="rounded-[4px] border border-[#b42318]/30 bg-[#b42318]/10 px-2 py-1.5 text-[11px] text-[#fca5a5]">
+              {specResult?.error ?? 'Could not parse this spec.'}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
     </aside>
   );
 }

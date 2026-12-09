@@ -25,7 +25,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { GraphicKey, Theme } from '@/domain/types';
+import type { GraphicKey, SceneElement, Theme } from '@/domain/types';
 import { GRAPHIC_LABELS, GRAPHIC_KEYS } from '@/domain/types';
 import { buildMatchView, defaultMatchForTheme } from '@/domain/match';
 import { designView } from '@/domain/preview';
@@ -44,6 +44,10 @@ import { joinThemePresence, type PresenceMember } from '@/lib/presence';
 import { useQueryClient } from '@tanstack/react-query';
 import { BroadcastBackdrop, ScaledStage } from '@/renderer/GraphicsRenderer';
 import { cn, relativeTime } from '@/lib/utils';
+
+function countLayers(elements: SceneElement[]): number {
+  return elements.reduce((sum, el) => sum + 1 + (el.children?.length ? countLayers(el.children) : 0), 0);
+}
 
 function PreviewOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
   const theme = useEditor((s) => s.theme);
@@ -240,7 +244,7 @@ function ReadOnlyStudio({
             <Eye className="h-3 w-3" />
             {active.width} × {active.height}
             <span className="text-white/30">/</span>
-            {active.elements.length} layers
+            {countLayers(active.elements)} layers
             <span className="text-white/30">/</span>
             Live edits appear automatically
           </div>
@@ -391,10 +395,12 @@ export function StudioPage() {
     const snapshot = JSON.stringify(current);
     try {
       const patchGraphics = current.graphics.filter((g) => savedGraphicsRef.current[g.key] !== JSON.stringify(g));
+      const removeGraphics = Object.keys(savedGraphicsRef.current).filter((key) => !current.graphics.some((g) => g.key === key));
       const { graphics, ...meta } = current;
       const saved = await api.updateTheme(current.id, {
         ...meta,
         ...(patchGraphics.length ? { patchGraphics } : {}),
+        ...(removeGraphics.length ? { removeGraphics } : {}),
       });
       selfSaveStamp.current = saved.updatedAt;
       const after = useEditor.getState().theme;
@@ -713,7 +719,7 @@ export function StudioPage() {
           <div className="flex h-7 shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap border-b border-ink-700/60 bg-ink-900/70 px-3 text-[12px] uppercase tracking-[0.09em] text-muted">
             <span className="text-paper/70">{graphic.width} × {graphic.height}</span>
             <span>/</span>
-            <span>{graphic.elements.length} layers</span>
+            <span>{countLayers(graphic.elements)} layers</span>
             <span className="hidden sm:inline">/</span>
             <span className="hidden sm:inline">{graphic.animations.length} motion tracks</span>
             <span className="hidden md:inline">/</span>

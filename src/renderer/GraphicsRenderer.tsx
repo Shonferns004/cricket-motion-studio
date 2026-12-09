@@ -17,6 +17,25 @@ export function resolveColor(value: string | undefined, data: unknown): string {
   return resolveTemplate(value, data);
 }
 
+/** Relative luminance (0-1) for hex colours; null for tokens/gradients/rgba. */
+export function hexLuminance(color: string | undefined): number | null {
+  if (!color) return null;
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return null;
+  let hex = match[1];
+  if (hex.length === 3) hex = hex.split('').map((c) => c + c).join('');
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+/** Pick dark or light text so a chip stays readable on its own fill. */
+export function contrastInk(background: string | undefined): string {
+  const lum = hexLuminance(background);
+  return lum != null && lum > 0.66 ? '#0f172a' : '#ffffff';
+}
+
 export function paintToCss(paint: Paint | undefined | null, data: unknown): string | undefined {
   if (!paint) return undefined;
   if (paint.type === 'solid') return resolveColor(paint.color, data);
@@ -238,8 +257,11 @@ function ThisOverRow({ el, ctx }: { el: SceneElement; ctx: RenderCtx }) {
   const accent = pick(cfg.boundaryColor, ctx.palette?.accent ?? '#cf4324');
   const wicket = pick(cfg.wicketColor, '#c81d33');
   const extra = pick(cfg.extraColor, '#e8a317');
-  const chipColor = pick(cfg.chipColor, 'rgba(255,255,255,0.12)');
-  const chipInk = pick(cfg.chipInk, '#ffffff');
+  const panelBase = resolveColor(ctx.palette?.bgAlt ?? ctx.palette?.bg ?? '#0b0d12', ctx.data);
+  const panelLight = (hexLuminance(panelBase) ?? 0) > 0.62;
+  const chipColor = pick(cfg.chipColor, panelLight ? '#E2E8F0' : '#3A4150');
+  const chipInk = pick(cfg.chipInk, panelLight ? '#0F172A' : '#FFFFFF');
+  const chipBorder = /^#[0-9a-f]{6}$/i.test(chipInk) ? `${chipInk}40` : chipInk;
 
   const classify = (ball: string) => {
     if (/^w$/i.test(ball)) return 'wicket';
@@ -285,7 +307,7 @@ function ThisOverRow({ el, ctx }: { el: SceneElement; ctx: RenderCtx }) {
           const background =
             kind === 'boundary' ? accent : kind === 'wicket' ? wicket : kind === 'extra' ? extra : chipColor;
           const color =
-            kind === 'extra' ? '#1a1200' : kind === 'normal' || kind === 'dot' ? chipInk : '#ffffff';
+            kind === 'extra' ? '#1a1200' : kind === 'normal' || kind === 'dot' ? chipInk : contrastInk(background);
           return (
             <span
               key={`${index}-${ball}`}
@@ -299,7 +321,7 @@ function ThisOverRow({ el, ctx }: { el: SceneElement; ctx: RenderCtx }) {
                 placeItems: 'center',
                 background,
                 color,
-                border: kind === 'normal' || kind === 'dot' ? '1px solid rgba(255,255,255,0.28)' : '1px solid transparent',
+                border: kind === 'normal' || kind === 'dot' ? `1px solid ${chipBorder}` : '1px solid transparent',
                 fontFamily: '"Barlow Condensed", "Barlow", sans-serif',
                 fontSize: Math.max(8, Math.round(size * 0.54)),
                 fontWeight: 700,

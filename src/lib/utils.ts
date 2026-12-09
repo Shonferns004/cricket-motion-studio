@@ -102,13 +102,19 @@ export function setStoredJSON(key: string, value: unknown) {
 
 export function resolveTemplate(text: string, data: unknown): string {
   if (!text.includes('{')) return text;
+  const read = (obj: unknown, key: string): unknown => {
+    if (obj == null) return undefined;
+    if (Array.isArray(obj)) return obj[Number(key)];
+    if (typeof obj === 'object') {
+      const record = obj as Record<string, unknown>;
+      if (key in record) return record[key];
+      const lower = key.toLowerCase();
+      return lower in record ? record[lower] : undefined;
+    }
+    return undefined;
+  };
   return text.replace(/\{([a-zA-Z0-9_.]+)\}/g, (_, path: string) => {
-    const value = path.split('.').reduce<unknown>((acc, key) => {
-      if (acc == null) return undefined;
-      if (Array.isArray(acc)) return acc[Number(key)];
-      if (typeof acc === 'object') return (acc as Record<string, unknown>)[key];
-      return undefined;
-    }, data);
+    const value = path.split('.').reduce<unknown>((acc, key) => read(acc, key), data);
     if (value == null) return '';
     if (typeof value === 'object') return '';
     return String(value);

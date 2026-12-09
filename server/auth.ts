@@ -23,17 +23,23 @@ export function authRequired(): boolean {
 
 export function authConfig() {
   const env = supabaseEnv();
+  const required = authRequired();
   const signup = process.env.STUDIO_SIGNUP === 'invite' ? 'invite' : 'open';
+  const reason = !env.url
+    ? 'SUPABASE_URL is not set'
+    : !env.serviceKey
+      ? 'SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY) is not set'
+      : !env.anonKey
+        ? 'SUPABASE_PUBLISHABLE_KEY (or SUPABASE_ANON_KEY) is not set — the browser cannot reach Supabase Auth'
+        : !required
+          ? 'STUDIO_AUTH is off'
+          : null;
   return {
-    required: authRequired(),
+    required,
     url: env.url || null,
     anonKey: env.anonKey || null,
     signup,
-    reason: authRequired()
-      ? null
-      : supabaseConfigured()
-        ? 'STUDIO_AUTH is off'
-        : 'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not set',
+    reason,
   };
 }
 

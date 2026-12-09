@@ -85,7 +85,16 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   let started = performance.now();
   const stage = document.getElementById('stage');
 
-  const resolvePath = (obj, path) => path.split('.').reduce((a, k) => a == null ? undefined : a[k], obj);
+  const resolvePath = (obj, path) => path.split('.').reduce((a, k) => {
+    if (a == null) return undefined;
+    if (Array.isArray(a)) return a[Number(k)];
+    if (typeof a === 'object') {
+      if (k in a) return a[k];
+      const lower = k.toLowerCase();
+      return lower in a ? a[lower] : undefined;
+    }
+    return undefined;
+  }, obj);
   const resolve = (text) => !text ? '' : String(text).replace(/\\{([a-zA-Z0-9_.]+)\\}/g, (_, p) => {
     const v = resolvePath(CURRENT_VIEW, p);
     return v == null || typeof v === 'object' ? '' : String(v);
@@ -116,6 +125,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
     return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
   };
+  const hexLum = (input) => { const c = parseColor(input); return c ? lumColor(c) : null; };
   const contrastColor = (a, b) => {
     const x = lumColor(a), y = lumColor(b);
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
@@ -304,8 +314,11 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
       const accent = cfg.boundaryColor || pal.accent || '#cf4324';
       const wicket = cfg.wicketColor || pal.accent2 || '#c81d33';
       const extra = cfg.extraColor || '#e8a317';
-      const chipColor = cfg.chipColor || 'rgba(255,255,255,0.12)';
-      const chipInk = cfg.chipInk || '#ffffff';
+      const panelLum = hexLum(pal.bgAlt || pal.bg || '#0b0d12');
+      const panelLight = panelLum != null && panelLum > 0.5;
+      const chipColor = cfg.chipColor || (panelLight ? '#E2E8F0' : '#3A4150');
+      const chipInk = cfg.chipInk || (panelLight ? '#0F172A' : '#FFFFFF');
+      const chipBorder = /^#[0-9a-f]{6}$/i.test(chipInk) ? chipInk + '40' : chipInk;
       const stack = document.createElement('div');
       stack.style.cssText = 'display:flex;flex-direction:column;justify-content:center;gap:4px;width:100%;height:100%;align-items:' + (align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start') + ';';
       if (cfg.showLabel) {
@@ -329,7 +342,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
                 : 'normal';
         const chip = document.createElement('span');
         chip.className = 'cms-over-ball';
-        chip.style.cssText = 'width:' + size + 'px;height:' + size + 'px;flex:0 0 ' + size + 'px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;font-family:"Barlow Condensed",sans-serif;font-size:' + Math.max(8, Math.round(size * 0.54)) + 'px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;background:' + (kind === 'boundary' ? accent : kind === 'wicket' ? wicket : kind === 'extra' ? extra : chipColor) + ';color:' + (kind === 'extra' ? '#1a1200' : (kind === 'normal' || kind === 'dot') ? chipInk : '#ffffff') + ';border:1px solid ' + (kind === 'normal' || kind === 'dot' ? 'rgba(255,255,255,0.28)' : 'transparent') + ';';
+        chip.style.cssText = 'width:' + size + 'px;height:' + size + 'px;flex:0 0 ' + size + 'px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;font-family:"Barlow Condensed",sans-serif;font-size:' + Math.max(8, Math.round(size * 0.54)) + 'px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;background:' + (kind === 'boundary' ? accent : kind === 'wicket' ? wicket : kind === 'extra' ? extra : chipColor) + ';color:' + (kind === 'extra' ? '#1a1200' : (kind === 'normal' || kind === 'dot') ? chipInk : (hexLum(kind === 'boundary' ? accent : wicket) != null && hexLum(kind === 'boundary' ? accent : wicket) > 0.45 ? '#0f172a' : '#ffffff')) + ';border:1px solid ' + (kind === 'normal' || kind === 'dot' ? chipBorder : 'transparent') + ';';
         if (kind === 'dot') {
           const dot = document.createElement('span');
           dot.style.cssText = 'width:' + Math.max(3, size * 0.22) + 'px;height:' + Math.max(3, size * 0.22) + 'px;border-radius:50%;background:' + chipInk + ';opacity:.9;';
@@ -552,8 +565,9 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
 
   const loop = params.get('loop') === '1';
   const play = params.get('play') !== '0';
+  let stillMode = false;
   function tick(now) {
-    if (play) {
+    if (play && !stillMode) {
       let t = (now - started) / 1000;
       if (loop) t = t % (maxTime + 1.2);
       if (t > maxTime) t = maxTime;
@@ -581,8 +595,11 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   window.addEventListener('resize', fit);
   window.addEventListener('message', (e) => {
     const d = e.data || {};
-    if (d.type === 'cms:show' && d.graphic) { currentKey = d.graphic; build(currentKey); }
-    if (d.type === 'cms:replay') { started = performance.now(); }
+    if (d.type === 'cms:show' && d.graphic) { stillMode = false; currentKey = d.graphic; build(currentKey); }
+    if (d.type === 'cms:still' && d.graphic && window.CMS_RENDERER && typeof window.CMS_RENDERER.still === 'function') {
+      window.CMS_RENDERER.still(d.graphic);
+    }
+    if (d.type === 'cms:replay') { stillMode = false; started = performance.now(); }
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') { const i = THEME.graphics.findIndex(g => g.key === currentKey); currentKey = THEME.graphics[(i + 1) % THEME.graphics.length].key; build(currentKey); }
@@ -592,9 +609,21 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
 
   build(currentKey);
   fit();
-  apply(play ? 0 : maxTime);
+  apply(play ? 0 : Math.max(0, maxTime - 0.6));
   requestAnimationFrame(tick);
-  window.CMS_RENDERER = { show: (k) => { currentKey = k; build(k); }, replay: () => { started = performance.now(); }, update: (v) => { const t = (performance.now() - started) / 1000; LIVE_VIEW = v; CURRENT_VIEW = v; build(currentKey); started = performance.now() - Math.min(t, maxTime) * 1000; }, theme: THEME, view: VIEW };
+  window.CMS_RENDERER = {
+    show: (k) => { stillMode = false; currentKey = k; build(k); },
+    still: (k) => { currentKey = k; build(k); stillMode = true; apply(Math.max(0, maxTime - 0.6)); },
+    replay: () => { stillMode = false; started = performance.now(); },
+    update: (v) => {
+      const t = (performance.now() - started) / 1000;
+      LIVE_VIEW = v; CURRENT_VIEW = v; build(currentKey);
+      if (stillMode) apply(Math.max(0, maxTime - 0.6));
+      else started = performance.now() - Math.min(t, maxTime) * 1000;
+    },
+    theme: THEME,
+    view: VIEW,
+  };
 })();
 `;
 }
@@ -843,6 +872,8 @@ export async function buildThemePackage(theme: Theme, match: MatchState): Promis
   #stage{position:absolute;left:0;top:0;overflow:hidden}
   .cms-loop{transform-origin:center center;will-change:transform,filter}
   @keyframes cms-loop-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+  @keyframes cms-loop-fade{0%,100%{opacity:.45}50%{opacity:1}}
+  @keyframes cms-loop-cinematic{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.04);filter:brightness(1.1)}}
   @keyframes cms-loop-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
   @keyframes cms-loop-breathe{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.035);filter:brightness(1.16)}}
   @keyframes cms-loop-rotate{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}

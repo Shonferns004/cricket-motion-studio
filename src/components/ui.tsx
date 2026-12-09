@@ -223,6 +223,8 @@ export function ColorField({
   className?: string;
 }) {
   const safe = value.startsWith('#') ? value : '#ffffff';
+  const isToken = value.includes('{');
+  const display = isToken ? value.toLowerCase() : value.toUpperCase();
   return (
     <div className={cn('flex h-[28px] items-center gap-1.5 rounded-[5px] border border-ink-600 bg-ink-900/80 px-1.5', className)}>
       <label className="relative h-4 w-4 shrink-0 cursor-pointer overflow-hidden rounded-[3px] border border-white/15">
@@ -235,9 +237,9 @@ export function ColorField({
         />
       </label>
       <input
-        className="w-full bg-transparent font-mono text-[10px] uppercase text-paper outline-none"
-        value={value.toUpperCase()}
-        onChange={(e) => onChange(e.target.value)}
+        className="w-full bg-transparent font-mono text-[10px] text-paper outline-none"
+        value={display}
+        onChange={(e) => onChange(isToken ? e.target.value.toLowerCase() : e.target.value.toUpperCase())}
         spellCheck={false}
       />
     </div>

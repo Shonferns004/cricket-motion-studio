@@ -316,6 +316,8 @@ a:focus-visible {
 /* All-time element loops */
 .cms-loop { transform-origin: center center; will-change: transform, filter; }
 @keyframes cms-loop-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes cms-loop-fade { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes cms-loop-cinematic { 0%, 100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.04); filter: brightness(1.1); } }
 @keyframes cms-loop-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
 @keyframes cms-loop-rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes cms-loop-breathe { 0%, 100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.035); filter: brightness(1.16); } }

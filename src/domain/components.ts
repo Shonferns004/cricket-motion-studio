@@ -1,5 +1,5 @@
-import type { SceneElement, Theme } from './types';
-import { base, beginGraphic, circle, ellipse, group, image, linear, line, path, polygon, rect, rgba, solid, text, triangle } from './scene';
+import type { AnimationTrack, SceneElement, Theme } from './types';
+import { base, beginGraphic, circle, ellipse, group, image, kf, linear, line, path, polygon, rect, rgba, solid, text, track, triangle } from './scene';
 import { crestById, portraitDataUrl } from './assets';
 
 export interface BlockDefinition {
@@ -190,6 +190,40 @@ function pointsRow(theme: Theme): SceneElement {
       }),
     ),
   ]);
+}
+
+export function buildParticleSplash(theme: Theme, centerX = 960, centerY = 720): { element: SceneElement; tracks: AnimationTrack[] } {
+  beginGraphic(`cmp-splash-${Math.random().toString(36).slice(2, 7)}`);
+  const size = 800;
+  const cx = size / 2;
+  const cy = size / 2;
+  const count = 36;
+  const colors = ['#FFFFFF', '#BFD3FF', theme.palette.accent, theme.palette.accent2];
+  const particles: SceneElement[] = [];
+  const tracks: AnimationTrack[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const angle = (Math.PI * 2 * i) / count + (i % 4) * 0.09;
+    const distance = 160 + ((i * 61) % 170);
+    const dx = Math.cos(angle) * distance;
+    const dy = Math.sin(angle) * distance * 0.55;
+    const dotSize = 10 + (i % 6) * 3;
+    const dot = circle(`Particle ${i + 1}`, cx - dotSize / 2, cy - dotSize / 2, dotSize, solid(colors[i % colors.length]));
+    dot.dynamicColor = false;
+    dot.style.opacity = 0.92;
+    particles.push(dot);
+
+    const baseX = cx - dotSize / 2;
+    const baseY = cy - dotSize / 2;
+    tracks.push(track(dot, `Particle ${i + 1}`, [
+      kf(0, { x: baseX, y: baseY, opacity: 0, scale: 0.2 }, 'none'),
+      kf(0.14 + (i % 6) * 0.012, { x: baseX + dx * 0.55, y: baseY + dy * 0.55, opacity: 1, scale: 1 }, 'power2.out'),
+      kf(1 + (i % 5) * 0.04, { x: baseX + dx, y: baseY + dy, opacity: 0, scale: 0.45 }, 'power2.in'),
+    ]));
+  }
+
+  const element = group('Particle splash', centerX - size / 2, centerY - size / 2, size, size, particles, { role: 'particles' });
+  return { element, tracks };
 }
 
 export const BLOCKS: BlockDefinition[] = [

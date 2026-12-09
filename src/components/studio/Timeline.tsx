@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftToLine,
+  ArrowRightToLine,
   ArrowRightLeft,
   ChevronDown,
   ChevronLeft,
@@ -11,6 +13,8 @@ import {
   MousePointer2,
   Pause,
   Play,
+  Scissors,
+  Trash2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -73,15 +77,30 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
   const timelineZoom = useEditor((s) => s.timelineZoom);
   const setTimelineZoom = useEditor((s) => s.setTimelineZoom);
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
+  const splitSelectedAtPlayhead = useEditor((s) => s.splitSelectedAtPlayhead);
+  const trimSelectedClipLeft = useEditor((s) => s.trimSelectedClipLeft);
+  const trimSelectedClipRight = useEditor((s) => s.trimSelectedClipRight);
+  const deleteSelected = useEditor((s) => s.deleteSelected);
 
   const duration = graphicDuration(graphic);
   const width = Math.max(720, Math.round(duration * 128 * timelineZoom));
   const pxPerSecond = width / Math.max(0.01, duration);
 
   const rows = useMemo(() => {
-    if (showAll) return graphic.elements;
     const animated = new Set(graphic.animations.map((t) => t.elementId));
-    return graphic.elements.filter((e) => animated.has(e.id) || !!e.clip || selectedIds.includes(e.id));
+    const matches = (e: SceneElement) => showAll || animated.has(e.id) || !!e.clip || selectedIds.includes(e.id);
+    const collect = (elements: SceneElement[], depth: number, force: boolean): Array<{ el: SceneElement; depth: number }> => {
+      const out: Array<{ el: SceneElement; depth: number }> = [];
+      for (const el of elements) {
+        const include = force || matches(el);
+        const childRows = el.children?.length ? collect(el.children, depth + 1, force || include) : [];
+        if (!include && !childRows.length) continue;
+        out.push({ el, depth });
+        out.push(...childRows);
+      }
+      return out;
+    };
+    return collect(graphic.elements, 0, false);
   }, [graphic, showAll, selectedIds]);
 
   if (!expanded) {
@@ -253,6 +272,12 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
         </div>
 
         <div className="ml-auto flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
+            <IconButton label="Split at playhead" size="xs" disabled={!selectedIds.length} onClick={splitSelectedAtPlayhead}><Scissors className="h-3 w-3" /></IconButton>
+            <IconButton label="Cut left of playhead" size="xs" disabled={!selectedIds.length} onClick={trimSelectedClipLeft}><ArrowLeftToLine className="h-3 w-3" /></IconButton>
+            <IconButton label="Cut right of playhead" size="xs" disabled={!selectedIds.length} onClick={trimSelectedClipRight}><ArrowRightToLine className="h-3 w-3" /></IconButton>
+            <IconButton label="Delete selected" size="xs" disabled={!selectedIds.length} onClick={deleteSelected}><Trash2 className="h-3 w-3" /></IconButton>
+          </div>
           <Button size="xs" variant="outline" icon={<Diamond className="h-3 w-3" />} onClick={() => { addKeyframe(); toast('Keyframe added', `At ${playhead.toFixed(2)}s`); }} disabled={!selectedIds.length}>
             Key
           </Button>
@@ -337,7 +362,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
             </div>
           )}
 
-          {rows.map((el, rowIndex) => {
+          {rows.map(({ el, depth }, rowIndex) => {
             const track = graphic.animations.find((a) => a.elementId === el.id);
             const active = selectedIds.includes(el.id);
             const color = clipColor(el);
@@ -351,11 +376,13 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
               <div key={el.id} className="flex border-b border-ink-800/70" style={{ height: ROW_H }}>
                 <div
                   className={cn(
-                    'sticky left-0 z-20 flex w-[210px] shrink-0 items-center border-r border-ink-700/70 px-2 text-left text-[10.5px] transition-colors',
+                    'sticky left-0 z-20 flex w-[210px] shrink-0 items-center border-r border-ink-700/70 pr-2 text-left text-[10.5px] transition-colors',
                     active ? 'bg-select/10 text-paper' : 'bg-ink-900 text-muted hover:bg-ink-850',
                   )}
+                  style={{ paddingLeft: 8 + depth * 14 }}
                 >
                   <button onClick={() => select([el.id])} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+                    {depth > 0 && <span className="h-2.5 w-2 shrink-0 rounded-bl-[2px] border-b border-l border-ink-600" />}
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
                     <span className="min-w-0 flex-1 truncate">{rowIndex + 1 < 10 ? '0' : ''}{rowIndex + 1} {el.name}</span>
                   </button>

@@ -137,15 +137,15 @@ app.get('/api/health', (_req, res) => {
  */
 app.get('/api/realtime/config', (_req, res) => {
   const env = supabaseEnv();
-  const store = storeInfo();
-  const enabled = store.driver === 'supabase' && Boolean(env.url && env.anonKey);
+  // Auth and Realtime only need a project URL and a public key. Do not gate
+  // this on store hydration: a temporarily unreachable database must not make
+  // the sign-in screen think Supabase Auth is missing.
+  const enabled = Boolean(env.url && env.anonKey);
   const reason = !env.url
     ? 'SUPABASE_URL is not set'
     : !env.anonKey
-      ? 'SUPABASE_ANON_KEY is not set (the server can write, but browsers cannot subscribe)'
-      : store.driver !== 'supabase'
-        ? 'Supabase is configured but the server could not reach it; using local JSON'
-        : undefined;
+      ? 'SUPABASE_PUBLISHABLE_KEY (or SUPABASE_ANON_KEY) is not set'
+      : undefined;
   ok(res, {
     enabled,
     url: enabled ? env.url : null,
@@ -304,25 +304,29 @@ app.patch('/api/themes/:id', (req, res) => {
   if (!user || !canEdit(existing.id, user)) {
     return fail(res, 403, 'READ_ONLY', 'You have view-only access to this theme.');
   }
-  const body = req.body as Partial<Theme> & { patchGraphics?: Theme['graphics'] };
+  const body = req.body as Partial<Theme> & { patchGraphics?: Theme['graphics']; removeGraphics?: string[] };
   const result = mutate((db) => {
     const idx = db.themes.findIndex((t) => t.id === req.params.id);
     if (idx < 0) return null;
     const stored = db.themes[idx];
     let graphics = stored.graphics;
+    const removeKeys = new Set((body.removeGraphics ?? []).filter((key): key is string => typeof key === 'string'));
+    if (removeKeys.size) {
+      graphics = graphics.filter((graphic) => !removeKeys.has(graphic.key));
+    }
     if (body.patchGraphics?.length) {
       // Collaborative saves send only the graphics this editor touched. Merge
       // them by key so two people editing different graphics never overwrite
       // each other's work.
       const patched = new Map(body.patchGraphics.map((graphic) => [graphic.key, graphic]));
-      graphics = stored.graphics.map((graphic) => patched.get(graphic.key) ?? graphic);
+      graphics = graphics.map((graphic) => patched.get(graphic.key) ?? graphic);
       body.patchGraphics.forEach((graphic) => {
-        if (!stored.graphics.some((item) => item.key === graphic.key)) graphics.push(graphic);
+        if (!graphics.some((item) => item.key === graphic.key)) graphics.push(graphic);
       });
     } else if (body.graphics) {
       graphics = body.graphics;
     }
-    const { patchGraphics: _patchGraphics, ...rest } = body;
+    const { patchGraphics: _patchGraphics, removeGraphics: _removeGraphics, ...rest } = body;
     const merged: Theme = withBuiltIns({
       ...stored,
       ...rest,

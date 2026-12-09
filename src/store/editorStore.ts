@@ -13,6 +13,7 @@ import type {
 } from '@/domain/types';
 import { ANIMATION_PRESETS, LOOP_PRESETS, graphicDuration, sampleTrack, type LoopKind } from '@/domain/animations';
 import { applyOneShotOutro, applyPersistentBehavior, graphicBehavior } from '@/domain/motion';
+import { buildParticleSplash } from '@/domain/components';
 import { nodesToPath, scaleOutline } from '@/domain/shapeNodes';
 import { kf } from '@/domain/scene';
 import { uid } from '@/lib/utils';
@@ -64,6 +65,7 @@ export interface EditorState {
   deleteSelected: () => void;
   duplicateSelected: () => void;
   moveLayer: (id: string, toIndex: number) => void;
+  moveElement: (id: string, targetId: string, mode: 'inside' | 'before' | 'after') => void;
   nudgeLayer: (id: string, dir: -1 | 1) => void;
   toggleLock: (id: string) => void;
   toggleVisibility: (id: string) => void;
@@ -96,6 +98,10 @@ export interface EditorState {
   requestPreview: (ids: string[]) => void;
   applyInOut: (presetId?: string) => void;
   applyOutro: () => void;
+  addAnimationTracks: (tracks: AnimationTrack[]) => void;
+  splitSelectedAtPlayhead: () => void;
+  trimSelectedClipLeft: () => void;
+  trimSelectedClipRight: () => void;
   removeTracks: (elementIds: string[]) => void;
   copyKeyframes: (elementId: string) => void;
   pasteKeyframes: (elementId: string) => void;
@@ -115,6 +121,112 @@ export interface EditorState {
 
 export function activeGraphicOf(theme: Theme | null, key: string): Graphic | null {
   return theme?.graphics.find((g) => g.key === key) ?? theme?.graphics[0] ?? null;
+}
+
+function findElementAbsolute(
+  elements: SceneElement[],
+  id: string,
+  ox = 0,
+  oy = 0,
+): { el: SceneElement; x: number; y: number } | null {
+  for (const el of elements) {
+    if (el.id === id) return { el, x: ox + el.x, y: oy + el.y };
+    if (el.children?.length) {
+      const found = findElementAbsolute(el.children, id, ox + el.x, oy + el.y);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function findElementInTree(elements: SceneElement[], id: string): SceneElement | null {
+  for (const el of elements) {
+    if (el.id === id) return el;
+    if (el.children?.length) {
+      const found = findElementInTree(el.children, id);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function mapElementTree(
+  elements: SceneElement[],
+  ids: Set<string>,
+  fn: (el: SceneElement) => SceneElement,
+): SceneElement[] {
+  return elements.map((el) => {
+    const next = ids.has(el.id) ? fn(el) : el;
+    if (el.children?.length) {
+      return { ...next, children: mapElementTree(el.children, ids, fn) };
+    }
+    return next;
+  });
+}
+
+function removeElementTree(elements: SceneElement[], ids: Set<string>): SceneElement[] {
+  return elements
+    .filter((el) => !ids.has(el.id))
+    .map((el) => (el.children?.length ? { ...el, children: removeElementTree(el.children, ids) } : el));
+}
+
+interface ElementContext {
+  el: SceneElement;
+  parent: SceneElement | null;
+  index: number;
+}
+
+function findElementContext(elements: SceneElement[], id: string, parent: SceneElement | null = null): ElementContext | null {
+  for (let index = 0; index < elements.length; index += 1) {
+    const el = elements[index];
+    if (el.id === id) return { el, parent, index };
+    if (el.children?.length) {
+      const found = findElementContext(el.children, id, el);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function treeHasElement(el: SceneElement, id: string): boolean {
+  return el.id === id || (el.children?.some((child) => treeHasElement(child, id)) ?? false);
+}
+
+function removeElementById(elements: SceneElement[], id: string): SceneElement[] {
+  return elements
+    .filter((el) => el.id !== id)
+    .map((el) => (el.children?.length ? { ...el, children: removeElementById(el.children, id) } : el));
+}
+
+function insertElementAt(elements: SceneElement[], parentId: string | null, index: number, node: SceneElement): SceneElement[] {
+  if (!parentId) {
+    const next = [...elements];
+    next.splice(Math.max(0, Math.min(next.length, index)), 0, node);
+    return next;
+  }
+  return elements.map((el) => {
+    if (el.id === parentId) {
+      const children = [...(el.children ?? [])];
+      children.splice(Math.max(0, Math.min(children.length, index)), 0, node);
+      return { ...el, children };
+    }
+    if (el.children?.length) {
+      return { ...el, children: insertElementAt(el.children, parentId, index, node) };
+    }
+    return el;
+  });
+}
+
+function expandGroupBounds(elements: SceneElement[], groupId: string): SceneElement[] {
+  return elements.map((el) => {
+    if (el.id === groupId && el.type === 'group' && el.children?.length) {
+      const right = Math.max(el.w, ...el.children.map((child) => child.x + child.w));
+      const bottom = Math.max(el.h, ...el.children.map((child) => child.y + child.h));
+      return { ...el, w: Math.max(1, right), h: Math.max(1, bottom) };
+    }
+    if (el.children?.length) return { ...el, children: expandGroupBounds(el.children, groupId) };
+    return el;
+  });
 }
 
 function topLevelElements(g: Graphic): SceneElement[] {
@@ -151,7 +263,7 @@ function syncTransformKeyframes(g: Graphic, ids: string[], patch: Partial<SceneE
     const last = frames[frames.length - 1];
     let target = time >= last.time - 0.02 ? last : frames.find((k) => Math.abs(k.time - time) <= 0.06);
     if (!target) {
-      const el = g.elements.find((e) => e.id === track.elementId);
+      const el = findElementInTree(g.elements, track.elementId);
       const sampled = sampleTrack(track, time) ?? {};
       target = {
         id: uid('kf'),
@@ -284,7 +396,7 @@ export const useEditor = create<EditorState>((set, get) => {
       set({
         theme: structuredClone(incoming),
         activeGraphicKey: active?.key ?? state.activeGraphicKey,
-        selectedIds: state.selectedIds.filter((id) => active?.elements.some((el) => el.id === id)),
+        selectedIds: active ? state.selectedIds.filter((id) => !!findElementInTree(active.elements, id)) : [],
         selectedKeyframe: null,
         playhead: active ? Math.min(state.playhead, graphicDuration(active)) : state.playhead,
         savedAt: incoming.updatedAt,
@@ -376,8 +488,7 @@ export const useEditor = create<EditorState>((set, get) => {
       mutateGraphic((g) => {
         const next = {
           ...g,
-          elements: g.elements.map((e) => {
-            if (e.id !== id) return e;
+          elements: mapElementTree(g.elements, new Set([id]), (e) => {
             const applied = withScaledPath(e, patch);
             return { ...e, ...applied, style: patch.style ? { ...e.style, ...patch.style } : e.style };
           }),
@@ -397,8 +508,7 @@ export const useEditor = create<EditorState>((set, get) => {
       mutateGraphic((g) => {
         const next = {
           ...g,
-          elements: g.elements.map((e) => {
-            if (!ids.includes(e.id)) return e;
+          elements: mapElementTree(g.elements, new Set(ids), (e) => {
             const applied = withScaledPath(e, patch);
             return { ...e, ...applied, style: patch.style ? { ...e.style, ...patch.style } : e.style };
           }),
@@ -433,10 +543,11 @@ export const useEditor = create<EditorState>((set, get) => {
       }
       const ids = state.selectedIds;
       if (!ids.length) return;
+      const idSet = new Set(ids);
       mutateGraphic((g) => ({
         ...g,
-        elements: g.elements.filter((e) => !ids.includes(e.id)),
-        animations: g.animations.filter((a) => !ids.includes(a.elementId)),
+        elements: removeElementTree(g.elements, idSet),
+        animations: g.animations.filter((a) => !idSet.has(a.elementId)),
       }));
       set({ selectedIds: [] });
     },
@@ -470,6 +581,54 @@ export const useEditor = create<EditorState>((set, get) => {
         return { ...g, elements: next };
       }),
 
+    moveElement: (id, targetId, requestedMode) => {
+      const state = get();
+      const g = activeGraphicOf(state.theme, state.activeGraphicKey);
+      if (!g || id === targetId) return;
+      const source = findElementContext(g.elements, id);
+      const target = findElementContext(g.elements, targetId);
+      if (!source || !target) return;
+      // Never move a group into one of its own descendants.
+      if (treeHasElement(source.el, targetId)) return;
+      const mode = requestedMode === 'inside' && target.el.type !== 'group' ? 'before' : requestedMode;
+      const sourceAbs = findElementAbsolute(g.elements, id);
+      if (!sourceAbs) return;
+      const destParent = mode === 'inside' ? target.el : target.parent;
+      const destAbs = destParent ? findElementAbsolute(g.elements, destParent.id) : { x: 0, y: 0 };
+      if (!destAbs) return;
+      const newX = sourceAbs.x - destAbs.x;
+      const newY = sourceAbs.y - destAbs.y;
+      const dx = newX - source.el.x;
+      const dy = newY - source.el.y;
+      const moved: SceneElement = { ...source.el, x: newX, y: newY };
+      const animations = g.animations.map((entry) => (
+        entry.elementId !== id
+          ? entry
+          : {
+              ...entry,
+              keyframes: entry.keyframes.map((frame) => ({
+                ...frame,
+                props: {
+                  ...frame.props,
+                  x: frame.props.x != null ? frame.props.x + dx : undefined,
+                  y: frame.props.y != null ? frame.props.y + dy : undefined,
+                },
+              })),
+            }
+      ));
+      let elements = removeElementById(g.elements, id);
+      const after = findElementContext(elements, targetId);
+      if (!after) return;
+      const parentId = mode === 'inside' ? after.el.id : after.parent?.id ?? null;
+      const index = mode === 'inside'
+        ? (after.el.children?.length ?? 0)
+        : after.index + (mode === 'after' ? 1 : 0);
+      elements = insertElementAt(elements, parentId, index, moved);
+      if (parentId) elements = expandGroupBounds(elements, parentId);
+      mutateGraphic((gr) => ({ ...gr, elements, animations }));
+      set({ selectedIds: [id] });
+    },
+
     nudgeLayer: (id, dir) =>
       mutateGraphic((g) => {
         const idx = g.elements.findIndex((e) => e.id === id);
@@ -482,10 +641,16 @@ export const useEditor = create<EditorState>((set, get) => {
       }),
 
     toggleLock: (id) =>
-      mutateGraphic((g) => ({ ...g, elements: g.elements.map((e) => (e.id === id ? { ...e, locked: !e.locked } : e)) })),
+      mutateGraphic((g) => ({
+        ...g,
+        elements: mapElementTree(g.elements, new Set([id]), (e) => ({ ...e, locked: !e.locked })),
+      })),
 
     toggleVisibility: (id) =>
-      mutateGraphic((g) => ({ ...g, elements: g.elements.map((e) => (e.id === id ? { ...e, visible: !e.visible } : e)) })),
+      mutateGraphic((g) => ({
+        ...g,
+        elements: mapElementTree(g.elements, new Set([id]), (e) => ({ ...e, visible: !e.visible })),
+      })),
 
     groupSelected: () => {
       const state = get();
@@ -635,7 +800,9 @@ export const useEditor = create<EditorState>((set, get) => {
     },
 
     copyStyle: () => {
-      const el = onlySelectedElement();
+      const state = get();
+      const g = activeGraphicOf(state.theme, state.activeGraphicKey);
+      const el = g && state.selectedIds.length === 1 ? findElementInTree(g.elements, state.selectedIds[0]) : null;
       if (el) set({ styleClipboard: structuredClone(el.style) });
     },
     pasteStyle: () => {
@@ -643,7 +810,7 @@ export const useEditor = create<EditorState>((set, get) => {
       if (!state.styleClipboard || !state.selectedIds.length) return;
       mutateGraphic((g) => ({
         ...g,
-        elements: g.elements.map((e) => (state.selectedIds.includes(e.id) ? { ...e, style: structuredClone(state.styleClipboard!) } : e)),
+        elements: mapElementTree(g.elements, new Set(state.selectedIds), (e) => ({ ...e, style: structuredClone(state.styleClipboard!) })),
       }));
     },
     copyElements: () => {
@@ -720,7 +887,7 @@ export const useEditor = create<EditorState>((set, get) => {
       const targetId = id ?? state.selectedIds[0];
       if (!targetId) return;
       const g = activeGraphicOf(state.theme, state.activeGraphicKey);
-      const el = g?.elements.find((e) => e.id === targetId);
+      const el = g ? findElementInTree(g.elements, targetId) : null;
       if (!g || !el) return;
       const time = state.playhead;
       const existing = g.animations.find((a) => a.elementId === targetId);
@@ -782,19 +949,59 @@ export const useEditor = create<EditorState>((set, get) => {
       if (!preset || !g) return;
       const ids = targetId ? [targetId] : state.selectedIds;
       if (!ids.length) return;
+
+      if (presetId === 'particle-splash') {
+        if (!state.theme) return;
+        const elements = [...g.elements];
+        const animations = [...g.animations];
+        const created: string[] = [];
+        ids.forEach((id) => {
+          const found = findElementAbsolute(g.elements, id);
+          if (!found) return;
+          const splash = buildParticleSplash(state.theme!, found.x + found.el.w / 2, found.y + found.el.h / 2);
+          elements.push(splash.element);
+          animations.push(...splash.tracks);
+          created.push(splash.element.id);
+        });
+        if (!created.length) return;
+        mutateGraphic((gr) => ({ ...gr, elements, animations, duration: Math.max(gr.duration, 1.4) }));
+        set({ selectedIds: created, loop: false });
+        return;
+      }
+
       const next = [...g.animations];
+      let previewStart = Number.POSITIVE_INFINITY;
+      let maxEnd = g.duration;
       ids.forEach((id, index) => {
-        const el = g.elements.find((e) => e.id === id);
+        const el = findElementInTree(g.elements, id);
         if (!el) return;
         const built = preset.build(el);
         const offset = ids.length > 1 && preset.group !== 'Event' ? index * 0.07 : 0;
-        const track = offset ? { ...built, keyframes: built.keyframes.map((k) => ({ ...k, time: +(k.time + offset).toFixed(3) })) } : built;
+        // Presets are authored from time 0. A layer that was added at a later
+        // playhead has a clip starting later, so shift the animation into its
+        // visible window; otherwise it plays while the layer is still hidden.
+        const clipStart = Math.max(0, el.clip?.start ?? 0);
+        const clipEnd = Math.max(clipStart + 0.12, el.clip?.end ?? clipStart + preset.duration + 0.8);
+        const builtEnd = built.keyframes.reduce((max, k) => Math.max(max, k.time), preset.duration);
+        const room = Math.max(0.1, clipEnd - clipStart - offset - 0.04);
+        const scale = Math.min(1, room / Math.max(0.1, builtEnd));
+        const frames = built.keyframes.map((k) => ({
+          ...k,
+          time: +(clipStart + offset + k.time * scale).toFixed(3),
+        }));
+        const track = { ...built, keyframes: frames };
+        previewStart = Math.min(previewStart, clipStart + offset);
+        maxEnd = Math.max(maxEnd, clipEnd, ...frames.map((k) => k.time));
         const idx = next.findIndex((a) => a.elementId === id);
         if (idx >= 0) next[idx] = track;
         else next.push(track);
       });
-      mutateGraphic((gr) => ({ ...gr, animations: next, duration: Math.max(gr.duration, preset.duration + 0.6 + ids.length * 0.07) }));
-      set({ selectedIds: ids, loop: false });
+      mutateGraphic((gr) => ({ ...gr, animations: next, duration: Math.max(gr.duration, maxEnd) }));
+      set({
+        selectedIds: ids,
+        loop: false,
+        ...(Number.isFinite(previewStart) ? { playhead: previewStart } : {}),
+      });
       get().requestPreview(ids);
     },
 
@@ -831,7 +1038,7 @@ export const useEditor = create<EditorState>((set, get) => {
       const retiming = duration > 2.6 ? Math.min(0.25, (duration - 2.4) / 4) : 0;
       const next = g.animations.filter((a) => !ids.includes(a.elementId));
       ids.forEach((id, index) => {
-        const el = g.elements.find((e) => e.id === id);
+        const el = findElementInTree(g.elements, id);
         if (!el) return;
         const built = preset.build(el);
         const delay = ids.length > 1 ? index * 0.04 : 0;
@@ -867,12 +1074,12 @@ export const useEditor = create<EditorState>((set, get) => {
       const outStart = duration - 0.5;
       const next = [...g.animations];
       ids.forEach((id) => {
-        const el = g.elements.find((e) => e.id === id);
+        const el = findElementInTree(g.elements, id);
         if (!el) return;
         const idx = next.findIndex((a) => a.elementId === id);
         const outroFrames = [
           kf(outStart, { x: el.x, y: el.y, w: el.w, h: el.h, rotation: el.rotation, opacity: el.opacity, scale: 1 }, 'none'),
-          kf(duration, { x: el.x, y: el.y - 42, w: el.w, h: el.h, rotation: el.rotation, opacity: 0, scale: 0.985, blur: 2 }, 'power2.in'),
+          kf(duration, { x: el.x, y: el.y, w: el.w, h: el.h, rotation: el.rotation, opacity: 0, scale: 0.995 }, 'power2.in'),
         ];
         if (idx >= 0) {
           const frames = [...next[idx].keyframes.filter((k) => k.time < outStart - 0.01), ...outroFrames].sort((a, b) => a.time - b.time);
@@ -883,6 +1090,92 @@ export const useEditor = create<EditorState>((set, get) => {
       });
       mutateGraphic((gr) => ({ ...gr, animations: next, duration }));
       set({ selectedIds: ids, playing: false, loop: false });
+    },
+
+    addAnimationTracks: (tracks) => {
+      if (!tracks.length) return;
+      mutateGraphic((g) => ({ ...g, animations: [...g.animations, ...tracks] }));
+    },
+
+    splitSelectedAtPlayhead: () => {
+      const state = get();
+      const g = activeGraphicOf(state.theme, state.activeGraphicKey);
+      if (!g || !state.selectedIds.length) return;
+      const duration = graphicDuration(g);
+      const time = clampNumber(state.playhead, 0, duration);
+      const elements = [...g.elements];
+      const animations = [...g.animations];
+      const created: string[] = [];
+
+      state.selectedIds.forEach((id) => {
+        const idx = elements.findIndex((e) => e.id === id);
+        if (idx < 0) return;
+        const el = elements[idx];
+        const clip = el.clip ?? { start: 0, end: duration };
+        if (time <= clip.start + 0.02 || time >= clip.end - 0.02) return;
+
+        const clone = structuredClone(el);
+        const idMap = new Map<string, string>();
+        const walk = (node: SceneElement) => {
+          const nextId = uid('el');
+          idMap.set(node.id, nextId);
+          node.id = nextId;
+          node.children?.forEach(walk);
+        };
+        walk(clone);
+        clone.name = `${el.name} B`;
+        clone.clip = { start: time, end: clip.end };
+        elements[idx] = { ...el, clip: { start: clip.start, end: time } };
+        elements.push(clone);
+
+        g.animations.forEach((source) => {
+          const mapped = idMap.get(source.elementId);
+          if (!mapped) return;
+          animations.push({
+            ...structuredClone(source),
+            id: uid('track'),
+            elementId: mapped,
+            keyframes: source.keyframes.map((k) => ({ ...structuredClone(k), id: uid('kf') })),
+          });
+        });
+        created.push(clone.id);
+      });
+
+      if (!created.length) return;
+      mutateGraphic((gr) => ({ ...gr, elements, animations }));
+      set({ selectedIds: created });
+    },
+
+    trimSelectedClipLeft: () => {
+      const state = get();
+      const g = activeGraphicOf(state.theme, state.activeGraphicKey);
+      if (!g || !state.selectedIds.length) return;
+      const time = clampNumber(state.playhead, 0, graphicDuration(g));
+      mutateGraphic((gr) => ({
+        ...gr,
+        elements: gr.elements.map((el) => {
+          if (!state.selectedIds.includes(el.id)) return el;
+          const end = el.clip?.end ?? graphicDuration(gr);
+          if (time >= end - 0.02) return el;
+          return { ...el, clip: { start: time, end } };
+        }),
+      }));
+    },
+
+    trimSelectedClipRight: () => {
+      const state = get();
+      const g = activeGraphicOf(state.theme, state.activeGraphicKey);
+      if (!g || !state.selectedIds.length) return;
+      const time = clampNumber(state.playhead, 0, graphicDuration(g));
+      mutateGraphic((gr) => ({
+        ...gr,
+        elements: gr.elements.map((el) => {
+          if (!state.selectedIds.includes(el.id)) return el;
+          const start = el.clip?.start ?? 0;
+          if (time <= start + 0.02) return el;
+          return { ...el, clip: { start, end: time } };
+        }),
+      }));
     },
 
     removeTracks: (elementIds) =>
@@ -897,7 +1190,7 @@ export const useEditor = create<EditorState>((set, get) => {
     pasteKeyframes: (elementId) => {
       const state = get();
       const g = activeGraphicOf(state.theme, state.activeGraphicKey);
-      const el = g?.elements.find((e) => e.id === elementId);
+      const el = g ? findElementInTree(g.elements, elementId) : null;
       if (!g || !el || !state.keyframeClipboard?.length) return;
       const keyframes = state.keyframeClipboard.map((k) => ({ ...structuredClone(k), id: uid('kf') }));
       const track: AnimationTrack = { id: uid('track'), elementId, name: `Motion · ${el.name}`, keyframes };
@@ -944,8 +1237,7 @@ export const useEditor = create<EditorState>((set, get) => {
       if (!state.theme) return;
       const g = activeGraphicOf(state.theme, state.activeGraphicKey);
       if (!g) return;
-      const elements = g.elements.map((e) => {
-        if (!ids.includes(e.id)) return e;
+      const elements = mapElementTree(g.elements, new Set(ids), (e) => {
         const applied = withScaledPath(e, patch);
         return { ...e, ...applied, style: patch.style ? { ...e.style, ...patch.style } : e.style };
       });
@@ -1002,7 +1294,9 @@ export function useSelectedElements(): SceneElement[] {
     useShallow((s) => {
       const g = activeGraphicOf(s.theme, s.activeGraphicKey);
       if (!g) return [];
-      return g.elements.filter((e) => s.selectedIds.includes(e.id));
+      return s.selectedIds
+        .map((id) => findElementInTree(g.elements, id))
+        .filter((el): el is SceneElement => !!el);
     }),
   );
 }

@@ -219,6 +219,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
               </div>
 
               <div className="mt-4">
+                {config?.required && config.reason && !error && (
+                  <p role="alert" className="mb-3 rounded-[4px] border border-[#b45309]/30 bg-[#b45309]/10 px-2.5 py-2 text-[11px] leading-relaxed text-[#8a6416]">
+                    {config.reason}
+                  </p>
+                )}
                 {error && (
                   <p role="alert" className="mb-3 rounded-[4px] border border-live/30 bg-live/5 px-2.5 py-2 text-[11px] leading-relaxed text-live">
                     {error}

@@ -302,10 +302,12 @@ export function AnimationPage() {
     const snapshot = JSON.stringify(current);
     try {
       const patchGraphics = current.graphics.filter((g) => savedGraphicsRef.current[g.key] !== JSON.stringify(g));
+      const removeGraphics = Object.keys(savedGraphicsRef.current).filter((key) => !current.graphics.some((g) => g.key === key));
       const { graphics, ...meta } = current;
       const saved = await api.updateTheme(current.id, {
         ...meta,
         ...(patchGraphics.length ? { patchGraphics } : {}),
+        ...(removeGraphics.length ? { removeGraphics } : {}),
       });
       const after = useEditor.getState().theme;
       if (after && JSON.stringify(after) === snapshot) {
@@ -382,6 +384,17 @@ export function AnimationPage() {
   }
 
   const animatedLayers = graphic.animations.map((t) => ({ track: t, el: graphic.elements.find((e) => e.id === t.elementId) })).filter((x) => x.el);
+  const animationLayers = useMemo(() => {
+    const rows: Array<{ el: SceneElement; depth: number }> = [];
+    const walk = (elements: SceneElement[], depth: number) => {
+      for (const el of [...elements].reverse()) {
+        rows.push({ el, depth });
+        if (el.type === 'group' && el.children?.length) walk(el.children, depth + 1);
+      }
+    };
+    walk(graphic.elements, 0);
+    return rows;
+  }, [graphic.elements]);
   const eventKeys = GRAPHIC_KEYS.filter((k) => k.startsWith('event-'));
 
   return (
@@ -446,9 +459,9 @@ export function AnimationPage() {
               <>
                 <div className="mb-1.5 flex items-center justify-between px-1">
                   <span className="text-[8.5px] uppercase tracking-[0.08em] text-muted">Graphic layers</span>
-                  <span className="text-[8.5px] text-muted">{graphic.elements.length}</span>
+                  <span className="text-[8.5px] text-muted">{animationLayers.length}</span>
                 </div>
-                {graphic.elements.map((el, i) => {
+                {animationLayers.map(({ el, depth }, i) => {
                   const track = graphic.animations.find((t) => t.elementId === el.id);
                   return (
                     <button
@@ -458,6 +471,7 @@ export function AnimationPage() {
                         'flex w-full items-center gap-1.5 rounded-[3px] border px-1.5 py-1 text-left text-[9.5px] transition-colors',
                         selectedIds.includes(el.id) ? 'border-select/30 bg-select/10 text-paper' : 'border-transparent text-muted hover:bg-ink-850 hover:text-paper',
                       )}
+                      style={{ paddingLeft: 6 + depth * 12 }}
                     >
                       <span className="w-3 text-right text-[8px] tabular-nums text-muted/30">{String(i + 1).padStart(2, '0')}</span>
                       <span className="min-w-0 flex-1 truncate">{el.name}</span>

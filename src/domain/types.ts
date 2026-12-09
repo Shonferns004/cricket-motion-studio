@@ -137,7 +137,7 @@ export interface SceneElement {
   liveAnim?: 'none' | 'flash' | 'pop';
   children?: SceneElement[];
   /** Continuous loop animation that keeps running while the layer is on screen. */
-  loop?: { kind: 'rotate' | 'pulse' | 'sweep' | 'float' | 'breathe' | 'swing' | 'drift' | 'shimmer' | 'scan'; duration: number };
+  loop?: { kind: 'rotate' | 'pulse' | 'sweep' | 'float' | 'breathe' | 'swing' | 'drift' | 'shimmer' | 'scan' | 'fade' | 'cinematic'; duration: number };
 }
 
 export interface Keyframe {

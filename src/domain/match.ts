@@ -277,7 +277,12 @@ export function resolveBind(data: unknown, path?: string): unknown {
   return path.split('.').reduce<unknown>((acc, key) => {
     if (acc == null) return undefined;
     if (Array.isArray(acc)) return acc[Number(key)];
-    if (typeof acc === 'object') return (acc as Record<string, unknown>)[key];
+    if (typeof acc === 'object') {
+      const record = acc as Record<string, unknown>;
+      if (key in record) return record[key];
+      const lower = key.toLowerCase();
+      return lower in record ? record[lower] : undefined;
+    }
     return undefined;
   }, data);
 }

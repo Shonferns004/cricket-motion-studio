@@ -89,6 +89,8 @@ const iconFor = (el: SceneElement) => {
 export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: string }) {
   const [tab, setTab] = useState<DockTab>('layers');
   const [query, setQuery] = useState('');
+  const [collapsedLayers, setCollapsedLayers] = useState<Record<string, boolean>>({});
+  const [dropTarget, setDropTarget] = useState<{ id: string; mode: 'inside' | 'before' | 'after' } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [savedName, setSavedName] = useState('');
   const [savedComponents, setSavedComponents] = useState<SavedComponent[]>(() => getStoredJSON<SavedComponent[]>('cms:saved-components', []));
@@ -97,6 +99,10 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [templateCategory, setTemplateCategory] = useState('Custom');
+  const [renamingGraphic, setRenamingGraphic] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<{ key: string; name: string } | null>(null);
+  const renameDoneRef = useRef(false);
   const dragId = useRef<string | null>(null);
   const { data } = useBootstrap();
   const qc = useQueryClient();
@@ -112,21 +118,69 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
   const duplicateSelected = useEditor((s) => s.duplicateSelected);
   const groupSelected = useEditor((s) => s.groupSelected);
   const ungroupSelected = useEditor((s) => s.ungroupSelected);
-  const moveLayer = useEditor((s) => s.moveLayer);
+  const moveElement = useEditor((s) => s.moveElement);
   const nudgeLayer = useEditor((s) => s.nudgeLayer);
   const updateElement = useEditor((s) => s.updateElement);
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
   const setElementLoop = useEditor((s) => s.setElementLoop);
+  const renameGraphic = useEditor((s) => s.renameGraphic);
   const removeTracks = useEditor((s) => s.removeTracks);
   const upsertGraphic = useEditor((s) => s.upsertGraphic);
   const removeGraphic = useEditor((s) => s.removeGraphic);
   const setActiveGraphic = useEditor((s) => s.setActiveGraphic);
 
   const layers = useMemo(() => {
-    const list = [...(graphic?.elements ?? [])].reverse();
-    if (!query.trim()) return list;
-    return list.filter((l) => l.name.toLowerCase().includes(query.toLowerCase()));
-  }, [graphic?.elements, query]);
+    const q = query.trim().toLowerCase();
+    const hasMatch = (elements: SceneElement[]): boolean =>
+      elements.some((el) => el.name.toLowerCase().includes(q) || (el.children?.length ? hasMatch(el.children) : false));
+    const rows: Array<{ el: SceneElement; depth: number }> = [];
+    const walk = (elements: SceneElement[], depth: number) => {
+      for (const el of [...elements].reverse()) {
+        if (q && !el.name.toLowerCase().includes(q) && !(el.children?.length && hasMatch(el.children))) continue;
+        rows.push({ el, depth });
+        if (el.type === 'group' && el.children?.length && (!collapsedLayers[el.id] || !!q)) {
+          walk(el.children, depth + 1);
+        }
+      }
+    };
+    walk(graphic?.elements ?? [], 0);
+    return rows;
+  }, [graphic?.elements, query, collapsedLayers]);
+
+  const totalLayers = useMemo(() => {
+    const count = (elements: SceneElement[]): number =>
+      elements.reduce((sum, el) => sum + 1 + (el.children?.length ? count(el.children) : 0), 0);
+    return count(graphic?.elements ?? []);
+  }, [graphic?.elements]);
+
+  const beginGraphicRename = (key: string, name: string) => {
+    renameDoneRef.current = false;
+    setRenamingGraphic(key);
+    setRenameDraft(name);
+  };
+
+  const finishGraphicRename = (cancel = false) => {
+    if (renameDoneRef.current) return;
+    renameDoneRef.current = true;
+    const name = renameDraft.trim();
+    if (!cancel && renamingGraphic && name) {
+      renameGraphic(renamingGraphic, name);
+      toast('Template renamed', name);
+    }
+    setRenamingGraphic(null);
+  };
+
+  const confirmDeleteTemplate = () => {
+    if (!deleteTarget) return;
+    if ((theme?.graphics.length ?? 0) <= 1) {
+      toast('Cannot delete', 'A theme needs at least one graphic.', 'error');
+      setDeleteTarget(null);
+      return;
+    }
+    removeGraphic(deleteTarget.key);
+    toast('Template removed', deleteTarget.name);
+    setDeleteTarget(null);
+  };
 
   const addBlock = (id: string) => {
     const block = BLOCKS.find((b) => b.id === id);
@@ -323,7 +377,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
               ? graphic?.animations.length ?? 0
               : tab === 'assets'
                 ? data?.assets.length ?? 0
-                : graphic?.elements.length ?? 0}
+                : totalLayers}
         </span>
       </div>
       <div className="grid grid-cols-5 border-b border-ink-700/80">
@@ -365,7 +419,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto py-1">
             {layers.length === 0 && <p className="px-3 py-6 text-center text-[12px] text-muted">No layers match.</p>}
-            {layers.map((el) => {
+            {layers.map(({ el, depth }) => {
               const Icon = iconFor(el);
               const active = selectedIds.includes(el.id);
               const animated = graphic?.animations.some((a) => a.elementId === el.id);
@@ -373,25 +427,64 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                 <div
                   key={el.id}
                   draggable
-                  onDragStart={() => {
+                  onDragStart={(e) => {
+                    e.stopPropagation();
                     dragId.current = el.id;
                   }}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    if (dragId.current && dragId.current !== el.id) {
-                      const targetIndex = graphic.elements.findIndex((x) => x.id === el.id);
-                      moveLayer(dragId.current, targetIndex);
-                    }
+                  onDragEnd={() => {
                     dragId.current = null;
+                    setDropTarget(null);
                   }}
-                  onClick={(e) => select([el.id])}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (!dragId.current || dragId.current === el.id) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const ratio = (e.clientY - rect.top) / Math.max(1, rect.height);
+                    const mode = el.type === 'group'
+                      ? ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'inside'
+                      : ratio < 0.5 ? 'before' : 'after';
+                    setDropTarget((prev) => (prev?.id === el.id && prev.mode === mode ? prev : { id: el.id, mode }));
+                  }}
+                  onDragLeave={() => setDropTarget((prev) => (prev?.id === el.id ? null : prev))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const dragged = dragId.current;
+                    if (!dragged || dragged === el.id) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const ratio = (e.clientY - rect.top) / Math.max(1, rect.height);
+                    const mode = el.type === 'group'
+                      ? ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'inside'
+                      : ratio < 0.5 ? 'before' : 'after';
+                    moveElement(dragged, el.id, mode);
+                    dragId.current = null;
+                    setDropTarget(null);
+                  }}
+                  onClick={() => select([el.id])}
                   onDoubleClick={() => setEditing(el.id)}
                   className={cn(
-                    'group flex h-[30px] cursor-default items-center gap-1.5 border border-transparent px-1.5 text-[12px] transition-colors',
-                    active ? 'border-select/25 bg-select/10 text-paper' : 'text-muted hover:bg-ink-850 hover:text-paper',
+                    'group flex h-[30px] cursor-default items-center gap-1.5 border pr-1.5 text-[12px] transition-colors',
+                    active ? 'border-select/25 bg-select/10 text-paper' : 'border-transparent text-muted hover:bg-ink-850 hover:text-paper',
+                    dropTarget?.id === el.id && dropTarget.mode === 'inside' && 'border-accent/60 bg-accent/10 ring-1 ring-inset ring-accent/40',
+                    dropTarget?.id === el.id && dropTarget.mode === 'before' && 'border-t-accent',
+                    dropTarget?.id === el.id && dropTarget.mode === 'after' && 'border-b-accent',
                   )}
-                  title={`${el.name} · ${el.type}`}
+                  style={{ paddingLeft: 6 + depth * 12 }}
+                  title={el.type === 'group' ? `${el.name} · group — drop layers here to nest` : `${el.name} · ${el.type}`}
                 >
+                  {el.type === 'group' && el.children?.length ? (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCollapsedLayers((prev) => ({ ...prev, [el.id]: !prev[el.id] }));
+                      }}
+                      className="flex h-4 w-3 shrink-0 items-center justify-center text-muted hover:text-paper"
+                      title={collapsedLayers[el.id] ? 'Expand group' : 'Collapse group'}
+                    >
+                      <ChevronDown className={cn('h-3 w-3 transition-transform', collapsedLayers[el.id] && '-rotate-90')} />
+                    </button>
+                  ) : (
+                    <span className="w-3 shrink-0" />
+                  )}
                   <span className="flex w-3 justify-center text-muted">
                     <Icon className="h-3 w-3" />
                   </span>
@@ -448,7 +541,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
             })}
           </div>
           <div className="flex items-center justify-between border-t border-ink-700/60 px-2 py-1.5">
-            <span className="text-[12px] uppercase tracking-[0.08em] text-muted">Top layer first</span>
+            <span className="text-[12px] uppercase tracking-[0.08em] text-muted">Top layer first · drop on a group centre to nest</span>
             <div className="flex items-center gap-0.5">
               <button onClick={() => selectedIds[0] && nudgeLayer(selectedIds[0], 1)} disabled={!selectedIds.length} className="rounded p-1 text-muted hover:bg-ink-800 hover:text-paper disabled:opacity-30" title="Bring forward">
                 <ChevronUp className="h-3 w-3" />
@@ -741,7 +834,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
             <span className="ml-auto text-[12px] tabular-nums text-muted">{theme.graphics.length} total</span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
-            <p className="mb-2 text-[12px] leading-relaxed text-muted">Select a graphic to open it. Restore rebuilds the generated starter layout. Copy adds an editable variant to this theme.</p>
+            <p className="mb-2 text-[12px] leading-relaxed text-muted">Select a graphic to open it. Pencil or double-click renames. Copy adds an editable variant. The bin removes custom templates. Restore rebuilds a built-in starter layout.</p>
             {myTemplates.length > 0 && (
               <div className="mb-2.5">
                 <div className="mb-1 flex items-center justify-between">
@@ -781,12 +874,43 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                       g.key === graphicKey ? 'border-accent/30 bg-accent/5' : 'border-ink-700 bg-ink-850 hover:border-ink-600',
                     )}
                   >
-                    <button onClick={() => setActiveGraphic(g.key)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                      <LayoutTemplate className={cn('h-3 w-3 shrink-0', g.key === graphicKey ? 'text-accent' : 'text-muted')} />
-                      <span className="min-w-0 flex-1 truncate text-[12px] text-paper">{g.name}</span>
-                      {!builtIn && <span className="rounded-[2px] bg-select/10 px-1 py-px text-[9px] uppercase tracking-[0.05em] text-select">custom</span>}
-                    </button>
+                    {renamingGraphic === g.key ? (
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <LayoutTemplate className="h-3 w-3 shrink-0 text-accent" />
+                        <Input
+                          autoFocus
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onBlur={() => finishGraphicRename(false)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                            if (e.key === 'Escape') { e.preventDefault(); finishGraphicRename(true); }
+                          }}
+                          className="h-6 min-w-0 flex-1 text-[12px]"
+                          aria-label="Template name"
+                        />
+                        {!builtIn && <span className="rounded-[2px] bg-select/10 px-1 py-px text-[9px] uppercase tracking-[0.05em] text-select">custom</span>}
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setActiveGraphic(g.key)}
+                        onDoubleClick={() => beginGraphicRename(g.key, g.name)}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        title="Double-click to rename"
+                      >
+                        <LayoutTemplate className={cn('h-3 w-3 shrink-0', g.key === graphicKey ? 'text-accent' : 'text-muted')} />
+                        <span className="min-w-0 flex-1 truncate text-[12px] text-paper">{g.name}</span>
+                        {!builtIn && <span className="rounded-[2px] bg-select/10 px-1 py-px text-[9px] uppercase tracking-[0.05em] text-select">custom</span>}
+                      </button>
+                    )}
                     <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        onClick={() => beginGraphicRename(g.key, g.name)}
+                        className="flex h-5 w-5 items-center justify-center rounded-[3px] text-muted hover:bg-ink-750 hover:text-paper"
+                        title="Rename template"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
                       <button
                         onClick={() => cloneAsTemplate(g)}
                         className="flex h-5 w-5 items-center justify-center rounded-[3px] text-muted hover:bg-ink-750 hover:text-paper"
@@ -808,12 +932,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                         </button>
                       ) : (
                         <button
-                          onClick={() => {
-                            if (window.confirm(`Remove “${g.name}” from this theme?`)) {
-                              removeGraphic(g.key);
-                              toast('Template removed', g.name);
-                            }
-                          }}
+                          onClick={() => setDeleteTarget({ key: g.key, name: g.name })}
                           className="flex h-5 w-5 items-center justify-center rounded-[3px] text-muted hover:bg-[#fef2f2] hover:text-[#b42318]"
                           title="Remove custom template"
                         >
@@ -889,6 +1008,22 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
           )}
           <p className="text-[11px] leading-relaxed text-muted">The template is stored in the workspace, not inside the theme. You can insert it into any theme and keep editing the copy.</p>
         </div>
+      </Modal>
+
+      <Modal
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete template"
+        description={deleteTarget ? `Remove “${deleteTarget.name}” from this theme? This cannot be undone.` : undefined}
+        width="max-w-[400px]"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button variant="primary" icon={<Trash2 className="h-3.5 w-3.5" />} onClick={confirmDeleteTemplate}>Delete template</Button>
+          </>
+        }
+      >
+        <p className="text-[12px] leading-relaxed text-muted">Copies saved in My Templates are separate and stay available.</p>
       </Modal>
     </aside>
   );
