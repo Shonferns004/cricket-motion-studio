@@ -545,6 +545,17 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                   <option value="flash">Flash</option>
                 </Select>
               </Field>
+              {single.clip && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => patch({ clip: undefined })}
+                  className="w-full"
+                  title="Remove the time clip so the layer stays visible for the whole graphic"
+                >
+                  Clear time clip
+                </Button>
+              )}
               <p className="mt-2 text-[10.5px] leading-snug text-muted">
                 Hides the layer when the value is false, 0 or empty. For the striker triangle use <span className="font-mono">batter.onStrike</span>.
                 On value change animates only when this layer's resolved text actually changes.

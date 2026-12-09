@@ -383,6 +383,8 @@ export function buildMatchView(match: MatchState): MatchView {
       status: match.statusText,
       date: match.date,
       result: match.result ?? '',
+      won: target != null && required === 0,
+      completed: match.status === 'complete',
       target: target ?? '',
       required: required ?? '',
       ballsRemaining,

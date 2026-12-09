@@ -534,7 +534,7 @@ export const useEditor = create<EditorState>((set, get) => {
       const duration = graphic ? graphicDuration(graphic) : 4;
       const span = Math.min(2.5, Math.max(0.6, duration));
       const start = clampNumber(state.playhead, 0, Math.max(0, duration - span));
-      const clip = el.type === 'this-over' || el.role === 'scorebar' ? el.clip : el.clip ?? { start, end: start + span };
+      const clip = el.type === 'this-over' || el.role === 'scorebar' || (graphic && graphicBehavior(graphic) === 'persistent') ? el.clip : el.clip ?? { start, end: start + span };
       mutateGraphic((g) => ({ ...g, elements: [...g.elements, { ...el, ...(clip ? { clip } : {}) }] }));
       if (select) set({ selectedIds: [el.id], selectedKeyframe: null });
     },
