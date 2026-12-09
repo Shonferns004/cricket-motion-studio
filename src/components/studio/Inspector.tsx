@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
   ArrowLeftToLine,
@@ -25,7 +25,8 @@ import {
   Upload,
 } from 'lucide-react';
 import type { EasingName, ElementStyle, Graphic, Paint, SceneElement, Theme } from '@/domain/types';
-import { useEditor, useSelectedElements } from '@/store/editorStore';
+import { GRAPHIC_KEYS, GRAPHIC_LABELS } from '@/domain/types';
+import { normalizeGraphicKey, useEditor, useSelectedElements } from '@/store/editorStore';
 import { buildMatchView, defaultMatchForTheme, resolveBind } from '@/domain/match';
 import { graphicBehavior } from '@/domain/motion';
 import {
@@ -54,6 +55,8 @@ import { parseElementSpec } from '@/lib/elementSpec';
 const EASINGS: EasingName[] = ['power2.out', 'power3.out', 'power4.out', 'power2.inOut', 'back.out(1.7)', 'elastic.out(1,0.5)', 'none', 'steps(4)'];
 
 const FONTS = ['Barlow', 'Barlow Condensed', 'Bebas Neue', 'Chakra Petch', 'Cinzel', 'Anton', 'Orbitron', 'Sora'];
+
+const STANDARD_TEMPLATE_KEYS: readonly string[] = GRAPHIC_KEYS;
 
 const SPEC_EXAMPLE = `Slash — Text
 X = 970, Y = 82, W = 30, H = 52
@@ -129,6 +132,7 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
   const setFps = useEditor((s) => s.setFps);
   const setGraphicSize = useEditor((s) => s.setGraphicSize);
   const renameGraphic = useEditor((s) => s.renameGraphic);
+  const setGraphicKey = useEditor((s) => s.setGraphicKey);
   const setGraphicBackground = useEditor((s) => s.setGraphicBackground);
 
   const graphic = t.graphics.find((g) => g.key === graphicKey) ?? t.graphics[0];
@@ -296,6 +300,7 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
               onFps={setFps}
               onSize={setGraphicSize}
               onName={renameGraphic}
+              onKey={setGraphicKey}
               onBackground={setGraphicBackground}
             />
           )
@@ -960,6 +965,7 @@ function ThemeInspector({
   onFps,
   onSize,
   onName,
+  onKey,
   onBackground,
 }: {
   theme: Theme;
@@ -972,8 +978,34 @@ function ThemeInspector({
   onFps: (n: number) => void;
   onSize: (w: number, h: number) => void;
   onName: (key: string, name: string) => void;
+  onKey: (key: string, nextKey: string) => void;
   onBackground: (b: Graphic['background']) => void;
 }) {
+  const [keyDraft, setKeyDraft] = useState(graphic?.key ?? '');
+  useEffect(() => {
+    setKeyDraft(graphic?.key ?? '');
+  }, [graphic?.key]);
+
+  const commitKey = () => {
+    if (!graphic) return;
+    const next = normalizeGraphicKey(keyDraft);
+    if (!next) {
+      setKeyDraft(graphic.key);
+      return;
+    }
+    if (next === graphic.key) {
+      setKeyDraft(next);
+      return;
+    }
+    if (theme.graphics.some((g) => g.key === next)) {
+      toast('Template ID already used', `Another graphic already uses “${next}”.`, 'error');
+      setKeyDraft(graphic.key);
+      return;
+    }
+    onKey(graphic.key, next);
+    setKeyDraft(next);
+  };
+
   return (
     <div>
       <div className="border-b border-ink-700/70 px-3 py-2.5">
@@ -1030,6 +1062,47 @@ function ThemeInspector({
             <Field label="Name">
               <Input value={graphic.name} onChange={(e) => onName(graphic.key, e.target.value)} />
             </Field>
+            <Field label="Template ID" hint="stable key">
+              <div className="flex gap-1.5">
+                <Input
+                  value={keyDraft}
+                  onChange={(e) => setKeyDraft(e.target.value)}
+                  onBlur={commitKey}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitKey();
+                    }
+                  }}
+                  className="font-mono"
+                />
+                <Button size="xs" variant="outline" onClick={commitKey}>Apply</Button>
+              </div>
+            </Field>
+            <Field label="CrikApp event template">
+              <Select
+                value={STANDARD_TEMPLATE_KEYS.includes(graphic.key) ? graphic.key : ''}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (!next) return;
+                  if (theme.graphics.some((g) => g.key === next && g.key !== graphic.key)) {
+                    toast('Template ID already used', `Another graphic already uses “${next}”.`, 'error');
+                    return;
+                  }
+                  onKey(graphic.key, next);
+                }}
+              >
+                <option value="">Custom ID…</option>
+                {STANDARD_TEMPLATE_KEYS.map((key) => (
+                  <option key={key} value={key}>
+                    {GRAPHIC_LABELS[key as keyof typeof GRAPHIC_LABELS]} — {key}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <p className="text-[8.5px] leading-relaxed text-muted">
+              Use standard IDs such as <code>event-six</code>, <code>event-four</code>, <code>event-wicket</code> and <code>event-milestone</code> so CrikApp fires the right graphic straight from scoring.
+            </p>
             <Field label="On-screen behavior" hint={graphicBehavior(graphic) === 'persistent' ? 'constant' : 'one-time'}>
               <Select value={graphicBehavior(graphic)} onChange={(e) => onGraphicBehavior(e.target.value as 'persistent' | 'one-shot')}>
                 <option value="one-shot">One-time overlay</option>

@@ -20,6 +20,16 @@ import { uid } from '@/lib/utils';
 
 const clampNumber = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+/** Stable template id: lowercase, dashes only, safe for URLs and ZIP paths. */
+export function normalizeGraphicKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
 export interface EditorState {
   theme: Theme | null;
   activeGraphicKey: string;
@@ -87,6 +97,7 @@ export interface EditorState {
   setFps: (fps: number) => void;
   setGraphicSize: (width: number, height: number) => void;
   renameGraphic: (key: string, name: string) => void;
+  setGraphicKey: (key: string, nextKey: string) => void;
   setGraphicBackground: (background: Graphic['background']) => void;
   upsertGraphic: (graphic: Graphic, select?: boolean) => void;
   removeGraphic: (key: string) => void;
@@ -859,6 +870,23 @@ export const useEditor = create<EditorState>((set, get) => {
     setFps: (fps) => mutateGraphic((g) => ({ ...g, fps })),
     setGraphicSize: (width, height) => mutateGraphic((g) => ({ ...g, width: Math.max(64, Math.round(width)), height: Math.max(64, Math.round(height)) })),
     renameGraphic: (key, name) => mutateTheme((t) => ({ ...t, graphics: t.graphics.map((g) => (g.key === key ? { ...g, name } : g)) })),
+    setGraphicKey: (key, nextKey) => {
+      const state = get();
+      if (!state.theme) return;
+      const clean = normalizeGraphicKey(nextKey);
+      if (!clean || clean === key) return;
+      if (state.theme.graphics.some((g) => g.key === clean)) return;
+      set({
+        theme: {
+          ...state.theme,
+          graphics: state.theme.graphics.map((g) => (g.key === key ? { ...g, key: clean } : g)),
+        },
+        activeGraphicKey: state.activeGraphicKey === key ? clean : state.activeGraphicKey,
+        dirty: true,
+        past: [...state.past, structuredClone(state.theme)].slice(-HISTORY_LIMIT),
+        future: [],
+      });
+    },
     setGraphicBackground: (background) => mutateGraphic((g) => ({ ...g, background })),
 
     upsertGraphic: (graphic, select = true) => {

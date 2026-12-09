@@ -32,11 +32,11 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { Graphic, GraphicKey, SceneElement, Theme, UserTemplate } from '@/domain/types';
-import { GRAPHIC_KEYS } from '@/domain/types';
+import { GRAPHIC_KEYS, GRAPHIC_LABELS } from '@/domain/types';
 import { BLOCKS, primitiveBlock, typeBlock } from '@/domain/components';
 import { ANIMATION_PRESETS, LOOP_PRESETS } from '@/domain/animations';
 import { buildGraphic } from '@/domain/graphics';
-import { useEditor } from '@/store/editorStore';
+import { normalizeGraphicKey, useEditor } from '@/store/editorStore';
 import { useBootstrap } from '@/hooks/useStudio';
 import { api } from '@/lib/api';
 import { useQueryClient } from '@tanstack/react-query';
@@ -96,6 +96,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
   const [savedComponents, setSavedComponents] = useState<SavedComponent[]>(() => getStoredJSON<SavedComponent[]>('cms:saved-components', []));
   const [templateOpen, setTemplateOpen] = useState(false);
   const [newTemplateName, setNewTemplateName] = useState('');
+  const [newTemplateKey, setNewTemplateKey] = useState('');
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [templateCategory, setTemplateCategory] = useState('Custom');
@@ -226,7 +227,12 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
   const addNamedTemplate = async () => {
     const name = newTemplateName.trim();
     if (!name) return;
-    const key = `custom-${Date.now().toString(36)}`;
+    const requested = normalizeGraphicKey(newTemplateKey);
+    const key = requested || `custom-${Date.now().toString(36)}`;
+    if (theme.graphics.some((g) => g.key === key)) {
+      toast('Template ID already used', `Another graphic already uses “${key}”.`, 'error');
+      return;
+    }
     const blank: Graphic = {
       id: `graphic-${key}`,
       key,
@@ -245,6 +251,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
     upsertGraphic(blank);
     setTemplateOpen(false);
     setNewTemplateName('');
+    setNewTemplateKey('');
     try {
       await api.createTemplate({ name, category: 'Custom', graphic: structuredClone(blank), sourceThemeId: theme.id });
       await qc.invalidateQueries({ queryKey: ['bootstrap'] });
@@ -953,10 +960,11 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
         onClose={() => {
           setTemplateOpen(false);
           setNewTemplateName('');
+          setNewTemplateKey('');
         }}
         title="Add template"
-        description="Give it a name. A blank 1920×1080 template will be added and saved to My Templates."
-        width="max-w-[420px]"
+        description="Give it a name and a stable template ID. A blank 1920×1080 template will be added and saved to My Templates."
+        width="max-w-[440px]"
         footer={
           <>
             <Button variant="ghost" onClick={() => setTemplateOpen(false)}>Cancel</Button>
@@ -973,6 +981,17 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
             placeholder="e.g. Player reveal, Lower third"
           />
         </Field>
+        <Field label="Template ID" hint="stable key">
+          <Select value={newTemplateKey} onChange={(e) => setNewTemplateKey(e.target.value)} className="font-mono">
+            <option value="">Auto · custom ID</option>
+            {GRAPHIC_KEYS.map((key) => (
+              <option key={key} value={key}>{GRAPHIC_LABELS[key]} — {key}</option>
+            ))}
+          </Select>
+        </Field>
+        <p className="text-[9px] leading-relaxed text-muted">
+          Pick <code>event-six</code>, <code>event-four</code>, <code>event-wicket</code> or <code>event-milestone</code> to connect this template to CrikApp scoring.
+        </p>
       </Modal>
 
       <Modal
