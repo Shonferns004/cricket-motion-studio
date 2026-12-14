@@ -8,7 +8,7 @@ function seedListings(): Listing[] {
   const themes = makeStarterThemes();
   const meta = [
     {
-      summary: 'Electric cyan angular T20 package with 19 broadcast graphics and a hard-slam event kit.',
+      summary: 'Electric cyan angular T20 package with 22 broadcast graphics and a hard-slam event kit.',
       category: 'T20',
       rating: 4.9,
       ratingCount: 48,

@@ -153,6 +153,15 @@ export function OutputPage() {
   const [connected, setConnected] = useState(false);
   const [scale, setScale] = useState(0.5);
   const [wide, setWide] = useState(true);
+  const initialKey = routeGraphic ?? params.get('graphic') ?? 'scoreboard';
+  const [replayStage, setReplayStage] = useState<'idle' | 'in' | 'active' | 'out'>(
+    initialKey === 'replay-in' ? 'in' : initialKey === 'replay-out' ? 'out' : initialKey === 'replay-overlay' ? 'active' : 'idle',
+  );
+  const restoreRef = useRef<{ key: string; onAir: boolean }>({ key: 'scoreboard', onAir: true });
+  const onAirRef = useRef(onAir);
+  onAirRef.current = onAir;
+  const graphicRef = useRef(graphicKey);
+  graphicRef.current = graphicKey;
   const scene = params.get('scene') ?? '';
   const debug = params.get('debug') === '1';
   const backdrop = params.get('backdrop') === '1';
@@ -191,6 +200,64 @@ export function OutputPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
+  const emitCue = (type: string, detail: Record<string, unknown> = {}) => {
+    const message = { type, ...detail };
+    try {
+      window.parent?.postMessage(message, '*');
+    } catch {
+      /* parent may be cross-origin or absent */
+    }
+    try {
+      window.dispatchEvent(new CustomEvent('cms:broadcast', { detail: message }));
+    } catch {
+      /* custom events are best-effort */
+    }
+  };
+
+  const safeRestoreKey = (key: string) => {
+    const doc = theme?.graphics.find((entry) => entry.key === key);
+    if (!doc) return 'scoreboard';
+    if (key.startsWith('event-') || key.startsWith('replay')) return 'scoreboard';
+    return graphicBehavior(doc) === 'persistent' ? key : 'scoreboard';
+  };
+
+  const startReplay = (event?: MatchEvent | null) => {
+    if (!graphicRef.current.startsWith('replay-')) {
+      restoreRef.current = { key: safeRestoreKey(graphicRef.current), onAir: onAirRef.current };
+    }
+    setReplayStage('in');
+    setEventOverride(event ?? null);
+    setGraphicKey('replay-in');
+    setOnAir(true);
+    setPlayKey((k) => k + 1);
+    emitCue('cms:replay-in', { themeId: theme?.id });
+  };
+
+  const showReplayOverlay = (event?: MatchEvent | null) => {
+    setReplayStage('active');
+    if (event) setEventOverride(event);
+    setGraphicKey('replay-overlay');
+    setOnAir(true);
+    setPlayKey((k) => k + 1);
+    emitCue('cms:replay-active', { themeId: theme?.id });
+  };
+
+  const endReplay = () => {
+    setReplayStage('out');
+    setGraphicKey('replay-out');
+    setOnAir(true);
+    setPlayKey((k) => k + 1);
+    emitCue('cms:replay-out', { themeId: theme?.id });
+  };
+
+  const finishReplay = () => {
+    setReplayStage('idle');
+    setGraphicKey(restoreRef.current.key);
+    setOnAir(restoreRef.current.onAir);
+    setPlayKey((k) => k + 1);
+    emitCue('cms:live', { themeId: theme?.id });
+  };
+
   useEffect(() => {
     if (!theme) return;
     const join = () => joinOutput({ themeId: theme.id, matchId: match?.id, scene: scene || undefined });
@@ -203,6 +270,19 @@ export function OutputPage() {
         return;
       }
       if (!cmd.graphic) return;
+      if (cmd.graphic === 'replay-in') {
+        startReplay(cmd.event && typeof cmd.event === 'object' ? (cmd.event as MatchEvent) : null);
+        return;
+      }
+      if (cmd.graphic === 'replay-overlay') {
+        showReplayOverlay(cmd.event && typeof cmd.event === 'object' ? (cmd.event as MatchEvent) : null);
+        return;
+      }
+      if (cmd.graphic === 'replay-out') {
+        endReplay();
+        return;
+      }
+      setReplayStage('idle');
       setGraphicKey(cmd.graphic);
       setOnAir(true);
       setPlayKey((k) => k + 1);
@@ -223,8 +303,24 @@ export function OutputPage() {
       if (state === 'online') join();
     });
     const onMessage = (e: MessageEvent) => {
+      // The output echoes cut-point events to its parent. When it is the
+      // top-level document, `parent === window`, so ignore its own echo.
+      if (e.source === window) return;
       const body = e.data ?? {};
+      if (body.type === 'cms:replay' || body.type === 'cms:replay-start' || body.type === 'cms:replay-in') {
+        startReplay(body.event ?? null);
+        return;
+      }
+      if (body.type === 'cms:replay-overlay') {
+        showReplayOverlay(body.event ?? null);
+        return;
+      }
+      if (body.type === 'cms:replay-end' || body.type === 'cms:replay-out') {
+        endReplay();
+        return;
+      }
       if (body.type === 'cms:show' && body.graphic) {
+        setReplayStage('idle');
         setGraphicKey(body.graphic);
         setOnAir(true);
         setPlayKey((k) => k + 1);
@@ -240,7 +336,52 @@ export function OutputPage() {
       offState();
       window.removeEventListener('message', onMessage);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme?.id, match?.id, scene]);
+
+  // Fire the configured video cut point while a transition is fully covering.
+  useEffect(() => {
+    if (!theme) return;
+    if (graphicKey !== 'replay-in' && graphicKey !== 'replay-out') return;
+    const transition = theme.graphics.find((g) => g.key === graphicKey);
+    const switchAt = transition?.coverage?.switchAt;
+    if (switchAt == null) return;
+    const source = transition?.coverage?.source ?? (graphicKey === 'replay-in' ? 'replay' : 'live');
+    const timer = window.setTimeout(() => {
+      emitCue(source === 'replay' ? 'cms:replay-switch' : 'cms:live-switch', {
+        themeId: theme.id,
+        graphic: graphicKey,
+        at: switchAt,
+      });
+    }, Math.max(0, switchAt) * 1000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graphicKey, playKey, theme?.id]);
+
+  const actionsRef = useRef({ startReplay, showReplayOverlay, endReplay, finishReplay });
+  actionsRef.current = { startReplay, showReplayOverlay, endReplay, finishReplay };
+
+  // A same-window control surface for OBS custom docks and local testing.
+  // Cross-frame controllers should use postMessage or the realtime cue channel.
+  useEffect(() => {
+    const controller = {
+      replay: () => actionsRef.current.startReplay(),
+      overlay: () => actionsRef.current.showReplayOverlay(),
+      out: () => actionsRef.current.endReplay(),
+      restore: () => actionsRef.current.finishReplay(),
+      show: (key: string) => {
+        setReplayStage('idle');
+        setGraphicKey(key);
+        setOnAir(true);
+        setPlayKey((k) => k + 1);
+      },
+      hide: () => setOnAir(false),
+    };
+    (window as unknown as { CMS_OUTPUT?: typeof controller }).CMS_OUTPUT = controller;
+    return () => {
+      delete (window as unknown as { CMS_OUTPUT?: typeof controller }).CMS_OUTPUT;
+    };
+  }, []);
 
   const graphic = theme?.graphics.find((g) => g.key === graphicKey) ?? theme?.graphics.find((g) => g.key === 'scoreboard') ?? theme?.graphics[0];
 
@@ -286,6 +427,14 @@ export function OutputPage() {
               time={still ?? undefined}
               playKey={playKey}
               onComplete={() => {
+                if (graphic.key === 'replay-in') {
+                  showReplayOverlay();
+                  return;
+                }
+                if (graphic.key === 'replay-out') {
+                  finishReplay();
+                  return;
+                }
                 if (graphicBehavior(graphic) === 'one-shot') setOnAir(false);
               }}
               palette={theme.palette}
@@ -299,6 +448,12 @@ export function OutputPage() {
         <div className="absolute bottom-2 left-2 flex items-center gap-2 rounded-[3px] border border-white/15 bg-black/70 px-2 py-1 font-mono text-[10px] text-white/70">
           <span className={cn('h-1.5 w-1.5 rounded-full', connected ? 'bg-ok' : 'bg-live')} />
           {theme.name} · {graphic.key} · {match?.id ?? 'no-match'} · {connected ? realtime.status.mode : 'offline'} · {scene || 'all scenes'}
+          {replayStage !== 'idle' && (
+            <span className="ml-1 text-accent">· replay {replayStage}</span>
+          )}
+          {graphic.coverage && (
+            <span className="ml-1 text-white/45">· cover {graphic.coverage.start.toFixed(2)}–{graphic.coverage.end.toFixed(2)}s · cut {graphic.coverage.switchAt.toFixed(2)}s</span>
+          )}
         </div>
       )}
     </div>

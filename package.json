@@ -16,7 +16,8 @@
     "test:live": "tsx scripts/test-live.ts",
     "db:check": "tsx scripts/check-supabase.ts",
     "test:realtime": "tsx scripts/test-realtime.ts",
-    "qa": "tsx scripts/qa-ui.ts"
+    "qa": "tsx scripts/qa-ui.ts",
+    "qa:replay": "tsx scripts/qa-replay.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

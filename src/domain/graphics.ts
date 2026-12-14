@@ -7,6 +7,8 @@ import type {
   Theme,
 } from './types';
 import { GRAPHIC_LABELS } from './types';
+import { GRAPHIC_GROUP } from './broadcast';
+import { buildReplayGraphic, isReplayGraphic } from './replay';
 import {
   beginGraphic,
   circle,
@@ -1369,6 +1371,7 @@ const DURATIONS: Partial<Record<GraphicKey, number>> = {
 
 export function buildGraphic(theme: Theme, key: GraphicKey): Graphic {
   beginGraphic(key);
+  if (isReplayGraphic(key)) return buildReplayGraphic(theme, key);
   const ctx: Ctx = {
     theme,
     p: theme.palette,
@@ -1399,6 +1402,7 @@ export function buildGraphic(theme: Theme, key: GraphicKey): Graphic {
     preset: key.startsWith('event') ? 'event-slam' : theme.archetype === 'royal' ? 'mask-reveal' : theme.archetype === 'stadium' ? 'hard-slam' : 'broadcast-reveal',
     description: `${GRAPHIC_LABELS[key]} for ${theme.name}`,
     behavior: persistent ? 'persistent' : 'one-shot',
+    group: GRAPHIC_GROUP[key],
   };
 }
 
@@ -1407,6 +1411,9 @@ export function buildAllGraphics(theme: Theme): Graphic[] {
     'scoreboard',
     'compact-scoreboard',
     'replay',
+    'replay-in',
+    'replay-overlay',
+    'replay-out',
     'batting-summary',
     'bowling-summary',
     'player-intro',

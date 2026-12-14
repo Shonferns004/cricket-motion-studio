@@ -32,6 +32,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { Graphic, GraphicKey, SceneElement, Theme, UserTemplate } from '@/domain/types';
+import { groupForGraphic } from '@/domain/broadcast';
 import { GRAPHIC_KEYS, GRAPHIC_LABELS } from '@/domain/types';
 import { BLOCKS, primitiveBlock, typeBlock } from '@/domain/components';
 import { ANIMATION_PRESETS, LOOP_PRESETS } from '@/domain/animations';
@@ -873,6 +874,8 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
             <div className="space-y-1">
               {theme.graphics.map((g) => {
                 const builtIn = GRAPHIC_KEYS.includes(g.key as GraphicKey);
+                const group = groupForGraphic(g);
+                const groupTag = group === 'TRANSITION' ? 'TRN' : group === 'REPLAY' ? 'RPL' : group === 'EVENT' ? 'EVT' : '';
                 return (
                   <div
                     key={g.key}
@@ -907,6 +910,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                       >
                         <LayoutTemplate className={cn('h-3 w-3 shrink-0', g.key === graphicKey ? 'text-accent' : 'text-muted')} />
                         <span className="min-w-0 flex-1 truncate text-[12px] text-paper">{g.name}</span>
+                        {groupTag && <span className="shrink-0 rounded-[2px] border border-ink-600 px-1 py-px text-[8px] uppercase tracking-[0.04em] text-muted" title={`${group} layer`}>{groupTag}</span>}
                         {!builtIn && <span className="rounded-[2px] bg-select/10 px-1 py-px text-[9px] uppercase tracking-[0.05em] text-select">custom</span>}
                       </button>
                     )}

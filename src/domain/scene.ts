@@ -61,6 +61,16 @@ interface ElementOptions {
   name?: string;
   children?: SceneElement[];
   loop?: SceneElement['loop'];
+  zIndex?: number;
+  anchorX?: number;
+  anchorY?: number;
+  skewX?: number;
+  skewY?: number;
+  scaleX?: number;
+  scaleY?: number;
+  group?: SceneElement['group'];
+  /** When false, live team-colour remapping leaves this layer fixed. */
+  dynamicColor?: boolean;
 }
 
 export function base(
@@ -91,6 +101,15 @@ export function base(
     pathData: opts.pathData,
     points: opts.points,
     loop: opts.loop,
+    zIndex: opts.zIndex,
+    anchorX: opts.anchorX,
+    anchorY: opts.anchorY,
+    skewX: opts.skewX,
+    skewY: opts.skewY,
+    scaleX: opts.scaleX,
+    scaleY: opts.scaleY,
+    group: opts.group,
+    dynamicColor: opts.dynamicColor,
     style: {
       ...(opts.fill ? { fill: opts.fill } : {}),
       ...(opts.color ? { color: opts.color } : {}),

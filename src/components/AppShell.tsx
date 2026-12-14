@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Layers,
+  Layers3,
   Images,
   LogOut,
   Package,
@@ -24,6 +25,7 @@ const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/themes', label: 'Themes', icon: Layers },
   { to: '/match', label: 'Match', icon: RadioTower },
+  { to: '/broadcast', label: 'Layers', icon: Layers3 },
   { to: '/packages', label: 'Packages', icon: Package },
   { to: '/assets', label: 'Assets', icon: Images },
   { to: '/settings', label: 'Settings', icon: Settings },
@@ -36,6 +38,7 @@ const titles: Record<string, string> = {
   studio: 'Design Studio',
   animation: 'Animation Studio',
   match: 'Match Control',
+  broadcast: 'Broadcast Layers',
   packages: 'Package Manager',
   assets: 'Assets Library',
   settings: 'Settings',

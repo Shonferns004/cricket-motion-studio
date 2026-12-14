@@ -183,7 +183,7 @@ export function ThemesPage() {
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-full border border-ink-600 bg-ink-800"><Plus className="h-4 w-4" /></span>
             <span className="text-[11.5px] font-medium">Create a new identity</span>
-            <span className="max-w-[220px] text-center text-[9.5px] leading-relaxed text-muted">19 data-bound graphics, editable motion and a validated package.</span>
+            <span className="max-w-[220px] text-center text-[9.5px] leading-relaxed text-muted">22 data-bound graphics, editable motion and a validated package.</span>
           </button>
         </div>
       )}

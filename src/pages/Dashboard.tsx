@@ -237,7 +237,7 @@ export function DashboardPage() {
           <div className="mb-2 flex items-end justify-between">
             <div>
               <h2 className="text-[15px] font-semibold text-paper">Themes in the workspace</h2>
-              <p className="text-[12px] text-muted">Complete identities, each with 19 graphics and editable motion.</p>
+              <p className="text-[12px] text-muted">Complete identities, each with 22 graphics and editable motion.</p>
             </div>
             <Link to="/themes" className="flex items-center gap-1 text-[12px] text-muted hover:text-paper">All themes <ArrowRight className="h-3 w-3" /></Link>
           </div>

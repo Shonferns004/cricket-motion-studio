@@ -285,11 +285,15 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     const y = anim && anim.y != null ? anim.y : el.y;
     const rot = anim && anim.rotation != null ? anim.rotation : el.rotation;
     const scale = anim && anim.scale != null ? anim.scale : 1;
-    wrap.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + rot + 'deg) scale(' + scale + ')';
-    wrap.style.transformOrigin = 'center center';
+    const scaleX = (anim && anim.scaleX != null ? anim.scaleX : scale) * (el.scaleX != null ? el.scaleX : 1);
+    const scaleY = (anim && anim.scaleY != null ? anim.scaleY : scale) * (el.scaleY != null ? el.scaleY : 1);
+    const skewX = anim && anim.skewX != null ? anim.skewX : (el.skewX || 0);
+    const skewY = anim && anim.skewY != null ? anim.skewY : (el.skewY || 0);
+    wrap.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + rot + 'deg) skew(' + skewX + 'deg,' + skewY + 'deg) scale(' + scaleX + ',' + scaleY + ')';
+    wrap.style.transformOrigin = ((el.anchorX != null ? el.anchorX : 0.5) * 100) + '% ' + ((el.anchorY != null ? el.anchorY : 0.5) * 100) + '%';
     wrap.style.opacity = String(el.opacity * (anim && anim.opacity != null ? anim.opacity : 1));
     if (el.style.blur || (anim && anim.blur)) wrap.style.filter = 'blur(' + ((el.style.blur || 0) + (anim && anim.blur ? anim.blur : 0)) + 'px)';
-    wrap.style.zIndex = String(z);
+    wrap.style.zIndex = String(el.zIndex != null ? el.zIndex : z);
 
     if (el.type === 'group' && el.children) {
       const g = document.createElement('div');
@@ -476,10 +480,13 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   let pendingAnims = [];
   let maxTime = 4;
   let behavior = 'one-shot';
+  let replayAuto = false;
+  let switchSent = false;
 
   function build(key) {
     graphic = THEME.graphics.find(g => g.key === key) || THEME.graphics[0];
     if (!graphic) return;
+    switchSent = false;
     CURRENT_VIEW = LIVE_VIEW || VIEW;
     if (graphic.key.indexOf('event-') === 0) {
       const copy = EVENT_COPY[graphic.key.replace('event-', '')];
@@ -491,7 +498,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     stage.style.width = graphic.width + 'px';
     stage.style.height = graphic.height + 'px';
     stage.style.background = graphic.background ? paint(graphic.background) : 'transparent';
-    var persistentKeys = ['scoreboard', 'compact-scoreboard', 'batting-summary', 'bowling-summary'];
+    var persistentKeys = ['scoreboard', 'compact-scoreboard', 'batting-summary', 'bowling-summary', 'replay-overlay'];
     behavior = graphic.behavior || (persistentKeys.indexOf(graphic.key) >= 0 ? 'persistent' : 'one-shot');
     if (behavior === 'persistent') {
       // Constant graphics must not keep an exit that hides layers at the end.
@@ -546,7 +553,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
       }
       if (!anim) {
         node.style.opacity = String(el.opacity);
-        node.style.transform = 'translate3d(' + el.x + 'px,' + el.y + 'px,0) rotate(' + el.rotation + 'deg)';
+        node.style.transform = 'translate3d(' + el.x + 'px,' + el.y + 'px,0) rotate(' + el.rotation + 'deg) skew(' + (el.skewX || 0) + 'deg,' + (el.skewY || 0) + 'deg) scale(' + (el.scaleX != null ? el.scaleX : 1) + ',' + (el.scaleY != null ? el.scaleY : 1) + ')';
         node.style.filter = el.style.blur ? 'blur(' + el.style.blur + 'px)' : '';
         return;
       }
@@ -554,8 +561,12 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
       const y = anim.y != null ? anim.y : el.y;
       const r = anim.rotation != null ? anim.rotation : el.rotation;
       const s = anim.scale != null ? anim.scale : 1;
+      const sx = (anim.scaleX != null ? anim.scaleX : s) * (el.scaleX != null ? el.scaleX : 1);
+      const sy = (anim.scaleY != null ? anim.scaleY : s) * (el.scaleY != null ? el.scaleY : 1);
+      const kx = anim.skewX != null ? anim.skewX : (el.skewX || 0);
+      const ky = anim.skewY != null ? anim.skewY : (el.skewY || 0);
       node.style.opacity = String(el.opacity * (anim.opacity != null ? anim.opacity : 1));
-      node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + r + 'deg) scale(' + s + ')';
+      node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + r + 'deg) skew(' + kx + 'deg,' + ky + 'deg) scale(' + sx + ',' + sy + ')';
       const b = (el.style.blur || 0) + (anim.blur || 0);
       node.style.filter = b ? 'blur(' + b + 'px)' : '';
       if (anim.w != null) node.style.width = anim.w + 'px';
@@ -569,6 +580,29 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   function tick(now) {
     if (play && !stillMode) {
       let t = (now - started) / 1000;
+      if (graphic && graphic.coverage && !switchSent && t >= graphic.coverage.switchAt) {
+        switchSent = true;
+        try {
+          window.parent.postMessage({
+            type: graphic.coverage.source === 'live' ? 'cms:live-switch' : 'cms:replay-switch',
+            graphic: currentKey,
+            at: graphic.coverage.switchAt,
+          }, '*');
+        } catch (err) { /* ignore */ }
+      }
+      if (replayAuto && t >= maxTime) {
+        if (currentKey === 'replay-in') {
+          currentKey = 'replay-overlay';
+          build(currentKey);
+          return;
+        }
+        if (currentKey === 'replay-out') {
+          replayAuto = false;
+          currentKey = 'scoreboard';
+          build(currentKey);
+          return;
+        }
+      }
       if (loop) t = t % (maxTime + 1.2);
       if (t > maxTime) t = maxTime;
       apply(t);
@@ -595,11 +629,23 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
   window.addEventListener('resize', fit);
   window.addEventListener('message', (e) => {
     const d = e.data || {};
-    if (d.type === 'cms:show' && d.graphic) { stillMode = false; currentKey = d.graphic; build(currentKey); }
+    if (d.type === 'cms:show' && d.graphic) { stillMode = false; replayAuto = false; currentKey = d.graphic; build(currentKey); }
     if (d.type === 'cms:still' && d.graphic && window.CMS_RENDERER && typeof window.CMS_RENDERER.still === 'function') {
       window.CMS_RENDERER.still(d.graphic);
     }
-    if (d.type === 'cms:replay') { stillMode = false; started = performance.now(); }
+    if (d.type === 'cms:replay' || d.type === 'cms:replay-start' || d.type === 'cms:replay-in') {
+      stillMode = false;
+      replayAuto = true;
+      currentKey = 'replay-in';
+      build(currentKey);
+    }
+    if (d.type === 'cms:replay-overlay') { stillMode = false; currentKey = 'replay-overlay'; build(currentKey); }
+    if (d.type === 'cms:replay-end' || d.type === 'cms:replay-out') {
+      stillMode = false;
+      replayAuto = true;
+      currentKey = 'replay-out';
+      build(currentKey);
+    }
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') { const i = THEME.graphics.findIndex(g => g.key === currentKey); currentKey = THEME.graphics[(i + 1) % THEME.graphics.length].key; build(currentKey); }
@@ -615,6 +661,7 @@ function standaloneRenderer(theme: Theme, view: Record<string, unknown>): string
     show: (k) => { stillMode = false; currentKey = k; build(k); },
     still: (k) => { currentKey = k; build(k); stillMode = true; apply(Math.max(0, maxTime - 0.6)); },
     replay: () => { stillMode = false; started = performance.now(); },
+    replayIn: () => { stillMode = false; replayAuto = true; currentKey = 'replay-in'; build(currentKey); },
     update: (v) => {
       const t = (performance.now() - started) / 1000;
       LIVE_VIEW = v; CURRENT_VIEW = v; build(currentKey);
@@ -726,8 +773,8 @@ export async function validatePackageArchive(
       badGraphics.push(key);
     }
   }
-  add('graphics-count', '19 graphic documents', theme.graphics.length >= GRAPHIC_KEYS.length, `${theme.graphics.length} generated, ${GRAPHIC_KEYS.length} in the full starter schema.`, 'warning');
-  add('graphics-files', 'Graphic files', missingGraphics.length === 0, missingGraphics.length ? `Not in this package: ${missingGraphics.join(', ')}` : 'All 19 graphic documents are present.', 'warning');
+  add('graphics-count', `${GRAPHIC_KEYS.length} graphic documents`, theme.graphics.length >= GRAPHIC_KEYS.length, `${theme.graphics.length} generated, ${GRAPHIC_KEYS.length} in the full starter schema.`, 'warning');
+  add('graphics-files', 'Graphic files', missingGraphics.length === 0, missingGraphics.length ? `Not in this package: ${missingGraphics.join(', ')}` : `All ${GRAPHIC_KEYS.length} graphic documents are present.`, 'warning');
   add('graphics-content', 'Graphic document validity', badGraphics.length === 0, badGraphics.length ? `Invalid layer trees or dangling tracks: ${badGraphics.join(', ')}` : 'Every graphic has a layer tree, unique element IDs and valid track references.');
 
   const animationRaw = await readZipText(zip, 'animations/animations.json');

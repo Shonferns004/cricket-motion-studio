@@ -146,6 +146,10 @@ function AnimatedWrap({
   const y = anim.y ?? el.y;
   const rotation = anim.rotation ?? el.rotation;
   const scale = anim.scale ?? 1;
+  const scaleX = (anim.scaleX ?? scale) * (el.scaleX ?? 1);
+  const scaleY = (anim.scaleY ?? scale) * (el.scaleY ?? 1);
+  const skewX = anim.skewX ?? el.skewX ?? 0;
+  const skewY = anim.skewY ?? el.skewY ?? 0;
   const opacity = (el.opacity ?? 1) * (anim.opacity ?? 1);
   const w = anim.w ?? el.w;
   const h = anim.h ?? el.h;
@@ -156,12 +160,12 @@ function AnimatedWrap({
     top: 0,
     width: w,
     height: h,
-    transform: `translate3d(${x}px, ${y}px, 0) rotate(${rotation}deg) scale(${scale})`,
-    transformOrigin: 'center center',
+    transform: `translate3d(${x}px, ${y}px, 0) rotate(${rotation}deg) skew(${skewX}deg, ${skewY}deg) scale(${scaleX}, ${scaleY})`,
+    transformOrigin: `${(el.anchorX ?? 0.5) * 100}% ${(el.anchorY ?? 0.5) * 100}%`,
     opacity,
     filter: blur ? `blur(${blur}px)` : undefined,
     mixBlendMode: (el.style.blendMode as React.CSSProperties['mixBlendMode']) ?? undefined,
-    zIndex: z,
+    zIndex: el.zIndex ?? z,
     pointerEvents: ctx.mode === 'edit' ? 'auto' : 'none',
     ...extra,
   };
@@ -660,6 +664,7 @@ export function ScaledStage({
   reducedMotion,
   time,
   onComplete,
+  onTime,
   palette,
 }: {
   graphic: Graphic;
@@ -672,6 +677,7 @@ export function ScaledStage({
   reducedMotion?: boolean;
   time?: number;
   onComplete?: () => void;
+  onTime?: (time: number) => void;
   palette?: EntityPalette;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -703,7 +709,7 @@ export function ScaledStage({
           top: 0,
         }}
       >
-        <GraphicStage graphic={graphic} data={data} playing={playing} loop={loop} mode={mode} playKey={playKey} reducedMotion={reducedMotion} time={effectiveTime} onComplete={onComplete} palette={palette} />
+        <GraphicStage graphic={graphic} data={data} playing={playing} loop={loop} mode={mode} playKey={playKey} reducedMotion={reducedMotion} time={effectiveTime} onComplete={onComplete} onTime={onTime} palette={palette} />
       </div>
     </div>
   );

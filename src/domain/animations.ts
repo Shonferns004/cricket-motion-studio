@@ -12,6 +12,10 @@ export function easeValue(name: EasingName, t: number): number {
       return 1 - Math.pow(1 - clamped, 2);
     case 'power2.in':
       return clamped * clamped;
+    case 'power3.in':
+      return clamped * clamped * clamped;
+    case 'power4.in':
+      return Math.pow(clamped, 4);
     case 'power4.out':
       return 1 - Math.pow(1 - clamped, 4);
     case 'power3.out':
@@ -50,7 +54,7 @@ export function sampleTrack(track: AnimationTrack, time: number): AnimProps | nu
   const raw = (time - a.time) / span;
   const eased = easeValue(b.easing, raw);
   const out: AnimProps = {};
-  (['x', 'y', 'w', 'h', 'rotation', 'scale', 'opacity', 'blur'] as const).forEach((key) => {
+  (['x', 'y', 'w', 'h', 'rotation', 'scale', 'scaleX', 'scaleY', 'skewX', 'skewY', 'opacity', 'blur'] as const).forEach((key) => {
     const av = a.props[key];
     const bv = b.props[key];
     if (av == null && bv == null) return;

@@ -364,6 +364,18 @@ export function AnimationPage() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const animationLayers = useMemo(() => {
+    const rows: Array<{ el: SceneElement; depth: number }> = [];
+    const walk = (elements: SceneElement[], depth: number) => {
+      for (const el of [...elements].reverse()) {
+        rows.push({ el, depth });
+        if (el.type === 'group' && el.children?.length) walk(el.children, depth + 1);
+      }
+    };
+    if (graphic) walk(graphic.elements, 0);
+    return rows;
+  }, [graphic?.elements]);
+
   if (isLoading) {
     return <div className="flex h-full items-center justify-center text-[12px] text-muted"><span className="mr-2 h-4 w-4 animate-spin rounded-full border border-muted border-t-transparent" /> Loading motion document…</div>;
   }
@@ -384,17 +396,6 @@ export function AnimationPage() {
   }
 
   const animatedLayers = graphic.animations.map((t) => ({ track: t, el: graphic.elements.find((e) => e.id === t.elementId) })).filter((x) => x.el);
-  const animationLayers = useMemo(() => {
-    const rows: Array<{ el: SceneElement; depth: number }> = [];
-    const walk = (elements: SceneElement[], depth: number) => {
-      for (const el of [...elements].reverse()) {
-        rows.push({ el, depth });
-        if (el.type === 'group' && el.children?.length) walk(el.children, depth + 1);
-      }
-    };
-    walk(graphic.elements, 0);
-    return rows;
-  }, [graphic.elements]);
   const eventKeys = GRAPHIC_KEYS.filter((k) => k.startsWith('event-'));
 
   return (

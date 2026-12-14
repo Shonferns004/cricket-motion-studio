@@ -171,11 +171,11 @@ Notes:
 
 - **Dashboard** with live-rendered theme preview, signal path, recent activity, match quick-fire and demo marketplace ledger.
 - **Leaderboard** at `/leaderboard` — a dark, mobile-style rankings surface with Overall, Women’s and Team categories, Leather/Tennis/Box cricket tabs, format filters, verified player cards, ranked team crests and update footer.
-- **Discover** at `/discover` — BCCI-inspired broadcast collections plus every starter and saved template. Collections can be added to the workspace as complete 19-graphic themes, and individual graphics can be copied into the current theme. All BCCI-inspired packs are original, unofficial designs with no official board, team, tournament or broadcaster marks.
-- **Four complete original starter themes** — Neon Strike, Royal Premier, Stadium Edge, T20 Arena. Each has 19 graphics including a dedicated **Replay** layout, distinct layout language, fonts, palettes and motion.
+- **Discover** at `/discover` — BCCI-inspired broadcast collections plus every starter and saved template. Collections can be added to the workspace as complete 22-graphic themes, and individual graphics can be copied into the current theme. All BCCI-inspired packs are original, unofficial designs with no official board, team, tournament or broadcaster marks.
+- **Four complete original starter themes** — Neon Strike, Royal Premier, Stadium Edge, T20 Arena. Each has 22 graphics including a dedicated **Replay IN**, transparent **Replay overlay** and **Replay OUT** stinger, distinct layout language, fonts, palettes and motion.
 - **Design Studio** with a real layer stack, drag/resize/rotate canvas, multi-select, snapping, safe areas, zoom/pan, undo/redo, autosave, align/distribute, group/ungroup, lock/hide, SVG paths, multi-stroke, gradients, per-corner radii, shadows, glow, typography, data bindings and keyframes.
 - **Template library** with blank canvases (16:9, 9:16, 1:1), all generated starter layouts, layouts imported from another theme, and **My Templates** — save any finished graphic as a reusable template that can be inserted into any theme.
-- **Image to Theme generator** — upload one or more broadcast references, analyse palette and geometry, review editable layer detection, reconstruct the uploaded layouts as native HTML/SVG layers, then generate the complete 19-graphic theme, motion and validated ZIP. A server-side vision-provider boundary supports OpenAI or Anthropic; the deterministic local analyser keeps the entire workflow usable without a key.
+- **Image to Theme generator** — upload one or more broadcast references, analyse palette and geometry, review editable layer detection, reconstruct the uploaded layouts as native HTML/SVG layers, then generate the complete 22-graphic theme, motion and validated ZIP. A server-side vision-provider boundary supports OpenAI or Anthropic; the deterministic local analyser keeps the entire workflow usable without a key.
 - **Animation Studio** with a keyframe timeline, per-layer tracks, easing curves, drag editing, presets and event choreography.
 - **Match Control** with ball-by-ball scoring, score/batter/bowler/team editing, graphic cue buttons, event triggers, output scene URLs and an external score adapter.
 - **Graphics Engine** for HTML/CSS/SVG rendering with GSAP-driven timelines and live data resolution.
@@ -195,7 +195,7 @@ The eight-step workflow is deliberately explicit:
 3. **Review** — compare the source and live reconstruction side by side, overlay or difference blend; change the assigned graphic type and re-detect the layout; edit the palette, canvas, font direction, panel geometry and corner radius; inspect detected layers, components, confidence and inferred properties.
 4. **Theme** — the uploaded layout becomes one graphic, and all remaining graphics are built from the same design system with purpose-built layouts for their format. Split scoreboards with two team panels and a VS badge are rebuilt as angled split panels plus a stat ticker; single-bar scoreboards keep the single-bar form. Playing XI references use a team block with 6+5 player cards, not a generic full-screen table.
 5. **Motion** — every graphic receives editable one-shot tracks. Transient graphics auto-exit; scoreboards and summaries hold.
-6. **Validate** — the generated archive is parsed and checked before export. The report covers the manifest, theme, all 19 graphic documents, animations, components, assets, sample data, relative paths and renderer dependencies.
+6. **Validate** - the generated archive is parsed and checked before export. The report covers the manifest, theme, all 22 graphic documents, animations, components, assets, sample data, relative paths and renderer dependencies.
 7. **Studio** — open any generated graphic in the existing Design Studio. Changes are saved to the same theme document.
 8. **Export** — download the validated ZIP, or open Package Manager for versioning and history.
 
@@ -242,7 +242,7 @@ src/
   domain/            Pure TypeScript data + graphics model
     types.ts         Entities, themes, graphics, elements, animations
     themes.ts        Four starter themes + theme factory
-    graphics.ts      Data-bound component builders (19 graphics)
+    graphics.ts      Data-bound component builders (22 graphics)
     reconstruction.ts Reference plans, palette/typography inference helpers and layout builders
     reconstructionClient.ts Browser image compression, pixel analysis and region detection
     motion.ts        One-shot entrance/exit generator for reconstructed graphics
@@ -295,6 +295,74 @@ The domain separates:
 
 The PostgreSQL target model is in [`prisma/schema.prisma`](prisma/schema.prisma). The running studio persists through Supabase (`studio_records`, one JSONB document per entity) with the same shapes, and falls back to an atomic local JSON mirror. See [Supabase database + realtime](#supabase-database--realtime).
 
+## Broadcast layer architecture
+
+Every graphic belongs to one logical layer group. The renderer draws groups in this order; the controller uses the same groups to resolve suppression and restoration. Video layers are owned by the external video compositor — the HTML renderer stays transparent wherever footage is expected.
+
+| Group | Priority | Responsibility |
+|---|---:|---|
+| `BACKGROUND` | 0 | Fallback plate |
+| `VIDEO` | 100 | Live camera / replay footage (external) |
+| `VIDEO_EFFECTS` | 300 | Masks and video effects |
+| `PERSISTENT` | 400 | Scoreboard and ticker |
+| `MATCH_INFORMATION` | 500 | Partnership, stats, match info |
+| `PLAYER_INFORMATION` | 600 | Batter, bowler and team reveals |
+| `FULLSCREEN` | 700 | XI, scorecards, summaries, result |
+| `EVENT` | 800 | FOUR / SIX / WICKET / milestone |
+| `REPLAY` | 900 | Replay label and replay metadata |
+| `SPONSOR` | 1000 | Sponsor rotations |
+| `TRANSITION` | 1100 | Replay IN / OUT and scene wipes |
+| `EMERGENCY` | 1200 | Technical-difficulty override |
+
+`src/domain/broadcast.ts` owns the hierarchy, the visibility matrix, per-group declarations (exclusive, suppresses, duration policy, interruption, queue and restoration), the lifecycle state machine, the replay sequence state machine and the OBS scene tree. `resolveLayerPlan()` is the conflict authority: highest priority wins, exclusive groups suppress their declared children, and emergency overrides everything.
+
+Open **Layers** in the rail (`/broadcast`) to inspect the hierarchy, scrub the replay stinger, inspect its declaration, read the visibility matrix and see the OBS tree. Every graphic remains an ordinary theme document, so the same rules apply to custom templates.
+
+### Replay sequence
+
+Replay is split into three editable graphics instead of one flat card:
+
+```text
+Replay IN        TRANSITION · animation duration · full coverage 0.95–2.45s · cut 1.40s
+Replay overlay   REPLAY     · external duration      · transparent lower third
+Replay OUT       TRANSITION · animation duration · full coverage 0.30–1.55s · cut 0.80s
+```
+
+The execution contract is:
+
+1. Receive the replay request and confirm the footage source is ready.
+2. Suppress conflicting groups (event, full-screen, match/player info).
+3. Play **Replay IN**. When coverage is reached, emit the replay switch event.
+4. Hold coverage for an acknowledgement or the configured timeout.
+5. Switch the video source, finish Replay IN and show the transparent overlay.
+6. Wait for actual replay playback completion — never assume the footage matches the animation duration.
+7. Play **Replay OUT**, emit the live switch event at its cut point, finish the transition.
+8. Restore only permitted live layers and re-render the latest score.
+
+The output route runs this sequence and emits `postMessage` events at the exact cut point:
+
+```js
+// control -> output
+iframe.contentWindow.postMessage({ type: 'cms:replay' }, '*');
+iframe.contentWindow.postMessage({ type: 'cms:replay-end' }, '*');
+
+// output -> control (inside the configured coverage window)
+// { type: 'cms:replay-in', themeId }
+// { type: 'cms:replay-switch', graphic: 'replay-in', at: 1.4 }
+// { type: 'cms:replay-active', themeId }
+// { type: 'cms:replay-out', themeId }
+// { type: 'cms:live-switch', graphic: 'replay-out', at: 0.8 }
+// { type: 'cms:live', themeId }
+```
+
+`?graphic=replay-in&debug=1` shows the coverage window and cut point on the debug strip. The same events are dispatched as a `cms:broadcast` DOM event for a local controller. Coverage windows live in `src/domain/replay.ts` (`REPLAY_TIMINGS`) and are stored on each graphic as `coverage: { start, end, switchAt, source }`, so the editor can retime them per theme.
+
+The reference specification, resting coordinates, storyboard and honest validation report are in [`replay-reference/instructions.md`](replay-reference/instructions.md) and [`replay-reference/reconstruction-report.md`](replay-reference/reconstruction-report.md). Run the replay QA capture and sequence assertion with:
+
+```bash
+STUDIO_URL=http://localhost:5173 THEME=theme-neon-strike npm run qa:replay
+```
+
 ## Package format
 
 ```text
@@ -304,6 +372,9 @@ cricket-theme-package/
   preview/cover.svg
   graphics/
     scoreboard/scoreboard.json
+    replay-in/replay-in.json
+    replay-overlay/replay-overlay.json
+    replay-out/replay-out.json
     batting-summary/batting-summary.json
     ...
   animations/animations.json
@@ -329,9 +400,11 @@ It plays each graphic once and stops by default, and supports URL graphic select
 
 ```js
 iframe.contentWindow.postMessage({ type: 'cms:show', graphic: 'event-wicket' }, '*');
+iframe.contentWindow.postMessage({ type: 'cms:replay' }, '*');
+iframe.contentWindow.postMessage({ type: 'cms:replay-end' }, '*');
 ```
 
-Manifest schema version `1.0` is validated with Zod on import and before publication. Required components: scoreboard, compact scoreboard, batting/bowling summaries, player/team intros, comparison, XI, points table, toss, result, match info and four event graphics. The Replay layout is included with every starter theme and packaged alongside them. Generated packages also declare supported resolutions, animation file/track counts, renderer requirements and reconstruction provenance.
+Manifest schema version `1.0` is validated with Zod on import and before publication. Required components: scoreboard, compact scoreboard, **Replay IN / Replay overlay / Replay OUT**, batting/bowling summaries, player/team intros, comparison, XI, points table, toss, result, match info and four event graphics. The replay stinger is included with every starter theme and packaged alongside them. Generated packages also declare supported resolutions, animation file/track counts, renderer requirements and reconstruction provenance.
 
 The exporter inspects the actual ZIP after writing it: required files, JSON syntax, all graphic documents, unique element IDs, animation target references, component trees, bundled image paths, sample data and renderer dependency links. The report is **advisory**: it is shown in Package Manager and on the export toast, but it never blocks a download, so work-in-progress themes can always be exported. Missing built-in components are reported as warnings instead of hard errors.
 

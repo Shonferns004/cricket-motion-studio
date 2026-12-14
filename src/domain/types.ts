@@ -15,6 +15,25 @@ export type ElementType =
   | 'mask'
   | 'this-over';
 
+/**
+ * Logical broadcast layer groups. The renderer draws graphics in this order and
+ * the broadcast controller uses the same groups to resolve visibility,
+ * suppression and restoration. Values follow the on-air priority table.
+ */
+export type BroadcastGroup =
+  | 'BACKGROUND'
+  | 'VIDEO'
+  | 'VIDEO_EFFECTS'
+  | 'PERSISTENT'
+  | 'MATCH_INFORMATION'
+  | 'PLAYER_INFORMATION'
+  | 'FULLSCREEN'
+  | 'EVENT'
+  | 'REPLAY'
+  | 'SPONSOR'
+  | 'TRANSITION'
+  | 'EMERGENCY';
+
 export interface GradientStop {
   id: string;
   color: string;
@@ -114,6 +133,19 @@ export interface SceneElement {
   opacity: number;
   visible: boolean;
   locked: boolean;
+  /** Logical draw priority inside the graphic. Defaults to array order. */
+  zIndex?: number;
+  /** Normalised transform origin (0–1). Defaults to centre. */
+  anchorX?: number;
+  anchorY?: number;
+  /** Static skew in degrees, applied around the anchor point. */
+  skewX?: number;
+  skewY?: number;
+  /** Static non-uniform scale, independent of the uniform animated scale. */
+  scaleX?: number;
+  scaleY?: number;
+  /** Optional broadcast group for nested sub-layers. */
+  group?: BroadcastGroup;
   text?: string;
   bind?: string;
   src?: string;
@@ -154,6 +186,10 @@ export interface AnimProps {
   h?: number;
   rotation?: number;
   scale?: number;
+  scaleX?: number;
+  scaleY?: number;
+  skewX?: number;
+  skewY?: number;
   opacity?: number;
   blur?: number;
 }
@@ -163,6 +199,8 @@ export type EasingName =
   | 'power3.out'
   | 'power4.out'
   | 'power2.in'
+  | 'power3.in'
+  | 'power4.in'
   | 'power2.inOut'
   | 'back.out(1.7)'
   | 'elastic.out(1,0.5)'
@@ -177,6 +215,18 @@ export interface AnimationTrack {
 }
 
 export type GraphicBehavior = 'persistent' | 'one-shot';
+
+/** Full-coverage window used by a transition to hide the video switch. */
+export interface CoverageWindow {
+  /** Seconds into the graphic when the frame first becomes fully covered. */
+  start: number;
+  /** Seconds when coverage begins to clear. */
+  end: number;
+  /** Recommended source-switch instant, normally inside start..end. */
+  switchAt: number;
+  /** Media source the transition hands over to. */
+  source?: 'replay' | 'live';
+}
 
 export interface Graphic {
   id: string;
@@ -194,6 +244,10 @@ export interface Graphic {
   description?: string;
   /** Constant means hold on screen; one-shot means play, hold, exit, then wait for a new cue. */
   behavior?: GraphicBehavior;
+  /** Logical broadcast group. Defaults are derived from the graphic key. */
+  group?: BroadcastGroup;
+  /** Transition coverage + video switch point. */
+  coverage?: CoverageWindow;
 }
 
 /** A scheduled item on a show rundown. Omit elementId to schedule the whole graphic. */
@@ -402,6 +456,9 @@ export const GRAPHIC_KEYS = [
   'scoreboard',
   'compact-scoreboard',
   'replay',
+  'replay-in',
+  'replay-overlay',
+  'replay-out',
   'batting-summary',
   'bowling-summary',
   'player-intro',
@@ -425,7 +482,10 @@ export type GraphicKey = (typeof GRAPHIC_KEYS)[number];
 export const GRAPHIC_LABELS: Record<GraphicKey, string> = {
   scoreboard: 'Main scoreboard',
   'compact-scoreboard': 'Compact scoreboard',
-  replay: 'Replay',
+  replay: 'Replay card (legacy)',
+  'replay-in': 'Replay IN transition',
+  'replay-overlay': 'Replay overlay',
+  'replay-out': 'Replay OUT transition',
   'batting-summary': 'Batting summary',
   'bowling-summary': 'Bowling summary',
   'player-intro': 'Player introduction',

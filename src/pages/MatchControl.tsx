@@ -52,7 +52,7 @@ const GRAPHIC_GROUPS: Array<{ label: string; items: Array<{ key: GraphicKey; lab
     items: [
       { key: 'scoreboard', label: 'Scoreboard' },
       { key: 'compact-scoreboard', label: 'Compact' },
-      { key: 'replay', label: 'Replay' },
+      { key: 'replay', label: 'Replay card' },
       { key: 'batting-summary', label: 'Batting' },
       { key: 'bowling-summary', label: 'Bowling' },
       { key: 'player-intro', label: 'Player intro' },
@@ -65,6 +65,14 @@ const GRAPHIC_GROUPS: Array<{ label: string; items: Array<{ key: GraphicKey; lab
       { key: 'match-result', label: 'Result' },
       { key: 'innings-break', label: 'Innings break' },
       { key: 'strategic-timeout', label: 'Timeout' },
+    ],
+  },
+  {
+    label: 'Replay',
+    items: [
+      { key: 'replay-in', label: 'Replay IN' },
+      { key: 'replay-overlay', label: 'Replay overlay' },
+      { key: 'replay-out', label: 'Replay OUT' },
     ],
   },
   {
@@ -656,6 +664,30 @@ export function MatchControlPage() {
               }}>HAT-TRICK</Button>
             </div>
           </div>
+
+          <div className="rounded-[8px] border border-ink-700 bg-ink-850 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted">Replay sequence</span>
+              <Badge tone={activeGraphic.startsWith('replay-') && onAir ? 'live' : 'neutral'}>
+                {activeGraphic === 'replay-in' ? 'Covering' : activeGraphic === 'replay-overlay' && onAir ? 'Replay active' : activeGraphic === 'replay-out' ? 'Returning' : 'Standby'}
+              </Badge>
+            </div>
+            <p className="mt-1 text-[9px] leading-relaxed text-muted">
+              IN covers the feed, cuts to replay at 1.40s, shows the transparent overlay, then OUT cuts back to live at 0.80s.
+              The output controller advances the sequence and emits the cut-point events.
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-1">
+              <Button size="xs" variant="outline" onClick={() => show('replay-in')}>Replay IN</Button>
+              <Button size="xs" variant="outline" onClick={() => show('replay-overlay')}>Overlay</Button>
+              <Button size="xs" variant="outline" onClick={() => show('replay-out')}>Return live</Button>
+            </div>
+            <div className="mt-2 flex items-center justify-between rounded-[3px] border border-ink-700 bg-ink-900/50 px-2 py-1 text-[8.5px] text-muted">
+              <span>Coverage IN 0.95–2.45s · cut 1.40s</span>
+              <span>OUT 0.30–1.55s · cut 0.80s</span>
+            </div>
+            <pre className="mt-2 overflow-x-auto rounded-[3px] border border-ink-700 bg-ink-900 p-2 text-[8px] leading-relaxed text-select/90">{`parent.postMessage({ type: 'cms:replay' }, '*')
+parent.postMessage({ type: 'cms:replay-end' }, '*')`}</pre>
+          </div>
         </div>
 
         <div className="space-y-3 lg:col-span-2 xl:col-span-1">
@@ -668,6 +700,8 @@ export function MatchControlPage() {
               {[
                 { label: 'Main graphics', url: `${outputBase}?graphic=scoreboard` },
                 { label: 'Event layer', url: `${outputBase}?graphic=event-six` },
+                { label: 'Replay IN / OUT', url: `${outputBase}?graphic=replay-in` },
+                { label: 'Replay overlay', url: `${outputBase}?graphic=replay-overlay` },
                 { label: 'Clean feed', url: outputBase },
               ].map((scene) => (
                 <div key={scene.label} className="rounded-[3px] border border-ink-700 bg-ink-900/50 p-1.5">

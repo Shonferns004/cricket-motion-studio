@@ -55,6 +55,9 @@ export interface PackageCheck {
 export const REQUIRED_COMPONENTS: GraphicKey[] = [
   'scoreboard',
   'compact-scoreboard',
+  'replay-in',
+  'replay-overlay',
+  'replay-out',
   'batting-summary',
   'bowling-summary',
   'player-intro',

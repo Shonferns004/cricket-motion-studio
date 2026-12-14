@@ -338,6 +338,14 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                 <Field label="Rotation"><NumberField value={single.rotation} onChange={(v) => patch({ rotation: v })} suffix="°" /></Field>
                 <Field label="Opacity"><NumberField value={Math.round(single.opacity * 100)} onChange={(v) => patch({ opacity: Math.max(0, Math.min(1, v / 100)) })} min={0} max={100} suffix="%" /></Field>
               </div>
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                <Field label="Skew X"><NumberField value={single.skewX ?? 0} onChange={(v) => patch({ skewX: v })} suffix="°" /></Field>
+                <Field label="Skew Y"><NumberField value={single.skewY ?? 0} onChange={(v) => patch({ skewY: v })} suffix="°" /></Field>
+                <Field label="Scale X"><NumberField value={single.scaleX ?? 1} min={0.05} max={8} step={0.01} onChange={(v) => patch({ scaleX: v })} /></Field>
+                <Field label="Scale Y"><NumberField value={single.scaleY ?? 1} min={0.05} max={8} step={0.01} onChange={(v) => patch({ scaleY: v })} /></Field>
+                <Field label="Anchor X"><NumberField value={single.anchorX ?? 0.5} min={0} max={1} step={0.01} onChange={(v) => patch({ anchorX: v })} /></Field>
+                <Field label="Anchor Y"><NumberField value={single.anchorY ?? 0.5} min={0} max={1} step={0.01} onChange={(v) => patch({ anchorY: v })} /></Field>
+              </div>
               <div className="mt-2 flex items-center gap-2">
                 <Slider value={single.opacity} onChange={(v) => patch({ opacity: v })} min={0} max={1} step={0.01} />
                 <span className="w-8 text-right text-[12px] tabular-nums text-muted">{Math.round(single.opacity * 100)}%</span>
@@ -800,7 +808,7 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                         : null) ?? [...track.keyframes].sort((a, b) => a.time - b.time)[0];
                       if (!active) return null;
                       const props = active.props;
-                      const setProp = (key: 'x' | 'y' | 'w' | 'h' | 'rotation' | 'scale' | 'opacity' | 'blur', value: number) =>
+                      const setProp = (key: 'x' | 'y' | 'w' | 'h' | 'rotation' | 'scale' | 'scaleX' | 'scaleY' | 'skewX' | 'skewY' | 'opacity' | 'blur', value: number) =>
                         updateKeyframe(track.id, active.id, { props: { ...props, [key]: value } });
                       return (
                         <div className="rounded-[4px] border border-ink-700 bg-ink-850 p-2">
@@ -814,6 +822,10 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
                             <Field label="Height"><NumberField value={props.h ?? single.h} min={1} onChange={(v) => setProp('h', v)} /></Field>
                             <Field label="Rotation"><NumberField value={props.rotation ?? single.rotation} min={-360} max={360} step={1} onChange={(v) => setProp('rotation', v)} suffix="°" /></Field>
                             <Field label="Scale"><NumberField value={props.scale ?? 1} min={0.05} max={4} step={0.01} onChange={(v) => setProp('scale', v)} /></Field>
+                            <Field label="Scale X"><NumberField value={props.scaleX ?? props.scale ?? 1} min={0.05} max={8} step={0.01} onChange={(v) => setProp('scaleX', v)} /></Field>
+                            <Field label="Scale Y"><NumberField value={props.scaleY ?? props.scale ?? 1} min={0.05} max={8} step={0.01} onChange={(v) => setProp('scaleY', v)} /></Field>
+                            <Field label="Skew X"><NumberField value={props.skewX ?? 0} min={-180} max={180} step={1} onChange={(v) => setProp('skewX', v)} suffix="°" /></Field>
+                            <Field label="Skew Y"><NumberField value={props.skewY ?? 0} min={-180} max={180} step={1} onChange={(v) => setProp('skewY', v)} suffix="°" /></Field>
                             <Field label="Opacity"><NumberField value={props.opacity ?? 1} min={0} max={1} step={0.01} onChange={(v) => setProp('opacity', v)} /></Field>
                             <Field label="Blur"><NumberField value={props.blur ?? 0} min={0} max={60} step={1} onChange={(v) => setProp('blur', v)} suffix="px" /></Field>
                           </div>

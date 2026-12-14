@@ -14,6 +14,7 @@ const ThemesPage = lazy(() => import('@/pages/Themes').then((m) => ({ default: m
 const StudioPage = lazy(() => import('@/pages/Studio').then((m) => ({ default: m.StudioPage })));
 const AnimationPage = lazy(() => import('@/pages/AnimationStudio').then((m) => ({ default: m.AnimationPage })));
 const MatchControlPage = lazy(() => import('@/pages/MatchControl').then((m) => ({ default: m.MatchControlPage })));
+const BroadcastPage = lazy(() => import('@/pages/Broadcast').then((m) => ({ default: m.BroadcastPage })));
 const PackagesPage = lazy(() => import('@/pages/Packages').then((m) => ({ default: m.PackagesPage })));
 const AssetsPage = lazy(() => import('@/pages/Assets').then((m) => ({ default: m.AssetsPage })));
 const LeaderboardPage = lazy(() => import('@/pages/Leaderboard').then((m) => ({ default: m.LeaderboardPage })));
@@ -59,6 +60,7 @@ export default function App() {
                 <Route path="animation" element={<AnimationPage />} />
                 <Route path="animation/:themeId" element={<AnimationPage />} />
                 <Route path="match" element={<MatchControlPage />} />
+                <Route path="broadcast" element={<BroadcastPage />} />
                 <Route path="packages" element={<PackagesPage />} />
                 <Route path="leaderboard" element={<LeaderboardPage />} />
                 <Route path="assets" element={<AssetsPage />} />
