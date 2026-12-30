@@ -5,15 +5,15 @@ import type { StudioDB } from '../src/domain/types';
 import { seedDB } from './seed';
 import {
   ALL_COLLECTIONS,
-  COLLECTIONS,
   loadSnapshot,
+  remoteConfigured,
   resetRemoteStore,
   saveCollections,
-  supabaseConfigured,
-  supabaseStatus,
+  storageDriver as configuredStorageDriver,
+  storageStatus,
   type Collection,
   type StoredCollection,
-} from './supabase';
+} from './storage';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /**
@@ -102,27 +102,37 @@ export function getDB(): StudioDB {
  * from the database, seeds it on first run, and then mirrors the local file.
  * If the database is unreachable the studio keeps working on the JSON store.
  */
+const DRIVER_LABEL: Record<string, string> = {
+  supabase: 'Supabase',
+  postgres: 'PostgreSQL',
+  'local-json': 'local JSON',
+};
+
 export async function initStore(): Promise<StudioDB> {
-  if (!supabaseConfigured()) {
+  if (!remoteConfigured()) {
     return getDB();
   }
 
+  const status = storageStatus();
   try {
     const snapshot = await loadSnapshot();
     if (snapshot) {
       db = normalize(snapshot);
       remoteReady = true;
-      console.log(`[store] Hydrated workspace from Supabase (${supabaseStatus().target})`);
+      console.log(`[store] Hydrated workspace from ${DRIVER_LABEL[status.driver] ?? status.driver} (${status.target})`);
     } else {
       db = seedDB();
       remoteReady = true;
-      console.log('[store] Supabase workspace is empty — seeding starter themes and matches');
+      console.log(`[store] ${DRIVER_LABEL[status.driver] ?? status.driver} workspace is empty — seeding starter themes and matches`);
       await saveCollections(db, ALL_COLLECTIONS);
     }
     rememberSerialized(db, ALL_COLLECTIONS);
     persist();
   } catch (err) {
-    console.error('[store] Supabase unavailable, falling back to local JSON:', err instanceof Error ? err.message : err);
+    console.error(
+      `[store] ${DRIVER_LABEL[status.driver] ?? status.driver} unavailable, falling back to local JSON:`,
+      err instanceof Error ? err.message : err,
+    );
     remoteReady = false;
     db = null;
     return getDB();
@@ -179,7 +189,7 @@ async function pushRemote(): Promise<void> {
       lastSerialized[key] = value;
     });
   } catch (err) {
-    console.error('[store] Supabase write failed, will retry:', err instanceof Error ? err.message : err);
+    console.error('[store] remote write failed, will retry:', err instanceof Error ? err.message : err);
     scheduleRemote(2000);
   } finally {
     remoteWriting = false;
@@ -244,7 +254,7 @@ export async function resetDB(): Promise<StudioDB> {
       rememberSerialized(db, ALL_COLLECTIONS);
     } catch (err) {
       failed = true;
-      console.error('[store] Supabase reset failed, keeping local seed:', err instanceof Error ? err.message : err);
+      console.error('[store] remote reset failed, keeping local seed:', err instanceof Error ? err.message : err);
     } finally {
       remoteReady = true;
     }
@@ -254,9 +264,10 @@ export async function resetDB(): Promise<StudioDB> {
 }
 
 export function storeInfo() {
-  const status = supabaseStatus();
+  const status = storageStatus();
+  const driver = remoteReady ? configuredStorageDriver() : 'local-json';
   return {
-    driver: remoteReady ? 'supabase' : 'local-json',
+    driver,
     target: remoteReady ? status.target : DATA_FILE,
     realtime: remoteReady && status.realtime,
     eventTable: status.table,
@@ -264,8 +275,8 @@ export function storeInfo() {
   };
 }
 
-export function storeDriver(): 'supabase' | 'local-json' {
-  return remoteReady ? 'supabase' : 'local-json';
+export function storeDriver(): 'supabase' | 'postgres' | 'local-json' {
+  return remoteReady ? configuredStorageDriver() : 'local-json';
 }
 
 export type { Collection };

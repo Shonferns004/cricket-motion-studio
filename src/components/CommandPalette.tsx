@@ -6,6 +6,7 @@ import {
   Command,
   CornerDownLeft,
   LayoutDashboard,
+  LayoutTemplate,
   Layers,
   Package,
   PenTool,
@@ -22,6 +23,7 @@ import { Kbd } from '@/components/ui';
 
 const pages = [
   { label: 'Dashboard', path: '/', icon: LayoutDashboard },
+  { label: 'Templates', path: '/templates', icon: LayoutTemplate },
   { label: 'Leaderboards', path: '/leaderboard', icon: Trophy },
   { label: 'My Themes', path: '/themes', icon: Layers },
   { label: 'Design Studio', path: '/studio', icon: PenTool },

@@ -77,6 +77,24 @@ Notes for production:
 - This build supports team accounts (see below). Keep `STUDIO_AUTH=off` for a trusted single-operator workspace, or leave accounts on before exposing the studio publicly.
 - Render Free instances sleep. A sleeping service is unacceptable for a live broadcast; keep the instance always-on.
 
+## Direct PostgreSQL (self-hosted)
+
+If you run your own PostgreSQL server instead of Supabase, set `DATABASE_URL` and apply the bundled schema once:
+
+```bash
+psql "$DATABASE_URL" -f server/sql/postgres.sql
+```
+
+```env
+DATABASE_URL=postgres://postgres:password@127.0.0.1:5432/cricket_studio
+STUDIO_AUTH=off            # single-operator workspace; team accounts need Supabase Auth
+```
+
+- The server talks to PostgreSQL directly (`server/postgres.ts`) using the same `studio_records` / `studio_events` document store as the Supabase backend — no PostgREST, RLS or Supabase project needed.
+- Live fan-out runs over the built-in Socket.IO transport; the `studio_events` table still records every broadcast.
+- Supabase wins when both are configured. To switch from a JSON mirror or Supabase export, run `npm run db:import` (defaults to `server/data/studio.json`; pass another file with `npm run db:import -- path/to/studio.json`). The target is made to mirror that file.
+- Team accounts, sharing and presence stay Supabase-only. Check connectivity with `GET /api/supabase/status` or **Settings → Database**.
+
 ## Supabase database + realtime
 
 Supabase is the production data plane. When it is configured the API hydrates the workspace from Postgres on boot, mirrors every mutation back, and fans every cue out through Supabase Realtime. Without keys the app runs exactly as before on the local JSON store.
@@ -409,6 +427,8 @@ Manifest schema version `1.0` is validated with Zod on import and before publica
 The exporter inspects the actual ZIP after writing it: required files, JSON syntax, all graphic documents, unique element IDs, animation target references, component trees, bundled image paths, sample data and renderer dependency links. The report is **advisory**: it is shown in Package Manager and on the export toast, but it never blocks a download, so work-in-progress themes can always be exported. Missing built-in components are reported as warnings instead of hard errors.
 
 ## Live data API
+
+> **Full reference:** [`docs/LIVE-DATA-GUIDE.md`](docs/LIVE-DATA-GUIDE.md) — every REST / Socket.IO / postMessage command, all 30+ `matchView` bindings, the binding table for each of the 22 templates and blocks, plus the Crick-App (ActiScore) backend data shapes and a bridge to feed real scores into the studio.
 
 ### REST
 

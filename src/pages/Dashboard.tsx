@@ -9,6 +9,7 @@ import {
   Clapperboard,
   Download,
   ExternalLink,
+  LayoutTemplate,
   Layers,
   Package,
   Pause,
@@ -98,6 +99,9 @@ export function DashboardPage() {
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <Button size="md" variant="primary" icon={<PenTool className="h-4 w-4" />} onClick={() => navigate(activeTheme ? `/studio/${activeTheme.id}` : '/studio')}>
               Open design studio
+            </Button>
+            <Button size="md" variant="secondary" icon={<LayoutTemplate className="h-4 w-4" />} onClick={() => navigate('/templates')}>
+              Browse templates
             </Button>
             <Button size="md" variant="outline" icon={<Plus className="h-4 w-4" />} onClick={() => navigate('/themes?create=1')}>
               New theme

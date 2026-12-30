@@ -347,7 +347,7 @@ export function AnimationPage() {
         if (e.shiftKey) redo();
         else undo();
       }
-      if (e.key.toLowerCase() === 'k') {
+      if (e.code === 'Space' || e.key === ' ' || e.key.toLowerCase() === 'k') {
         e.preventDefault();
         togglePlaying();
       }

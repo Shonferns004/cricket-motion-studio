@@ -38,6 +38,7 @@ import { BroadcastBackdrop, GraphicStage } from '@/renderer/GraphicsRenderer';
 import { primitiveBlock, typeBlock, PORTRAIT_FALLBACK } from '@/domain/components';
 import { image } from '@/domain/scene';
 import { handlesForNode, mirrorHalf, nodesToPath, outlineForElement, type MirrorDirection } from '@/domain/shapeNodes';
+import { buildInsertElement, centreElementAt, hasInsertPayload, readInsertPayload } from '@/lib/dragInsert';
 import { cn, clamp } from '@/lib/utils';
 import { IconButton } from '@/components/ui';
 
@@ -116,7 +117,6 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
   const [editingId, setEditingId] = useState<string | null>(null);
   const [activeNode, setActiveNode] = useState<number | null>(null);
   const [showBackdrop, setShowBackdrop] = useState(false);
-  const [spaceDown, setSpaceDown] = useState(false);
 
   const zoom = useEditor((s) => s.zoom);
   const pan = useEditor((s) => s.pan);
@@ -127,6 +127,7 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
   const showSafeAreas = useEditor((s) => s.showSafeAreas);
   const previewRequest = useEditor((s) => s.previewRequest);
   const [soloPreview, setSoloPreview] = useState<{ ids: string[]; time: number } | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const previewTimer = useRef<number | null>(null);
   const graphicRef = useRef(graphic);
   graphicRef.current = graphic;
@@ -238,19 +239,10 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
           setDrawPreview(null);
         }
       }
-      if (e.code === 'Space' && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement) && !(e.target as HTMLElement)?.isContentEditable) {
-        setSpaceDown(true);
-        if (!e.repeat) e.preventDefault();
-      }
-    };
-    const onUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') setSpaceDown(false);
     };
     window.addEventListener('keydown', onKey, true);
-    window.addEventListener('keyup', onUp);
     return () => {
       window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('keyup', onUp);
     };
   }, [editingId, shapesOpen]);
 
@@ -299,6 +291,35 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
     return { x: (clientX - rect.left) / zoom, y: (clientY - rect.top) / zoom };
+  };
+
+  const onInsertDragOver = (e: React.DragEvent) => {
+    if (!hasInsertPayload(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!dropActive) setDropActive(true);
+  };
+
+  const onInsertDragLeave = (e: React.DragEvent) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDropActive(false);
+  };
+
+  const onInsertDrop = (e: React.DragEvent) => {
+    if (!hasInsertPayload(e)) return;
+    e.preventDefault();
+    setDropActive(false);
+    const payload = readInsertPayload(e);
+    if (!payload) return;
+    const el = buildInsertElement(payload, theme);
+    if (!el) return;
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const point = {
+      x: clamp((e.clientX - rect.left) / zoom, 0, graphic.width),
+      y: clamp((e.clientY - rect.top) / zoom, 0, graphic.height),
+    };
+    addElement(centreElementAt(el, point, { width: graphic.width, height: graphic.height }));
   };
 
   const findTopLevelId = (target: HTMLElement | null): string | undefined => {
@@ -384,7 +405,7 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button === 1 || spaceDown || tool === 'hand') {
+    if (e.button === 1 || tool === 'hand') {
       e.preventDefault();
       const it: Interaction = {
         mode: 'pan',
@@ -417,6 +438,8 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
     }
     const hasHandle = target.dataset.handle;
     if (hasHandle && bbox) {
+      // Stop text selection / native drags so the browser never fires pointercancel mid-resize.
+      e.preventDefault();
       e.stopPropagation();
       if (hasHandle === 'rotate') {
         const center = { x: bbox.x + bbox.w / 2, y: bbox.y + bbox.h / 2 };
@@ -591,65 +614,82 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
       pushHistoryOnce(it);
       const first = it.origin[0];
       if (!first) return;
+      const handle = it.handle ?? '';
+      const west = handle.includes('w');
+      const east = handle.includes('e');
+      const north = handle.includes('n');
+      const south = handle.includes('s');
+      const min = 8;
+
       let x = first.x;
       let y = first.y;
-      let w = first.w;
-      let h = first.h;
-      const min = 8;
-      if (it.handle?.includes('e')) w = Math.max(min, first.w + dx);
-      if (it.handle?.includes('s')) h = Math.max(min, first.h + dy);
-      if (it.handle?.includes('w')) {
-        w = Math.max(min, first.w - dx);
-        x = first.x + (first.w - w);
-      }
-      if (it.handle?.includes('n')) {
-        h = Math.max(min, first.h - dy);
-        y = first.y + (first.h - h);
-      }
-      if (e.shiftKey && it.handle && it.handle.length === 2) {
+      let right = first.x + first.w;
+      let bottom = first.y + first.h;
+
+      if (east) right = Math.max(x + min, right + dx);
+      if (west) x = Math.min(right - min, x + dx);
+      if (south) bottom = Math.max(y + min, bottom + dy);
+      if (north) y = Math.min(bottom - min, y + dy);
+
+      // Shift on a corner locks the aspect ratio around the opposite corner.
+      if (e.shiftKey && handle.length === 2) {
         const ratio = first.w / first.h;
-        if (w / h > ratio) h = w / ratio;
-        else w = h * ratio;
-        if (it.handle.includes('w')) x = first.x + (first.w - w);
-        if (it.handle.includes('n')) y = first.y + (first.h - h);
+        let nw = right - x;
+        let nh = bottom - y;
+        if (nw / nh > ratio) nh = nw / ratio;
+        else nw = nh * ratio;
+        if (west) x = right - nw;
+        else right = x + nw;
+        if (north) y = bottom - nh;
+        else bottom = y + nh;
       }
-      const snap = 5 / zoom;
-      const verticalLines = [0, graphic.width / 2, graphic.width, ...graphic.elements.filter((el) => !selectedIds.includes(el.id)).flatMap((el) => [el.x, el.x + el.w / 2, el.x + el.w])];
-      const horizontalLines = [0, graphic.height / 2, graphic.height, ...graphic.elements.filter((el) => !selectedIds.includes(el.id)).flatMap((el) => [el.y, el.y + el.h / 2, el.y + el.h])];
+
       const vg: number[] = [];
       const hg: number[] = [];
-      [x, x + w / 2, x + w].forEach((edge) => {
-        const line = verticalLines.find((l) => Math.abs(l - edge) < snap);
-        if (line != null) {
-          if (edge === x) {
-            const diff = line - x;
-            x = line;
-            w -= diff;
-          } else if (edge === x + w) w = line - x;
-          else {
-            const diff = line - (x + w / 2);
-            x += diff;
+      const ratioLocked = e.shiftKey && handle.length === 2;
+      if (!ratioLocked && !e.altKey) {
+        const snap = 5 / zoom;
+        const others = graphic.elements.filter((el) => !selectedIds.includes(el.id));
+        const vLines = [0, graphic.width / 2, graphic.width, ...others.flatMap((el) => [el.x, el.x + el.w / 2, el.x + el.w])];
+        const hLines = [0, graphic.height / 2, graphic.height, ...others.flatMap((el) => [el.y, el.y + el.h / 2, el.y + el.h])];
+        const nearest = (lines: number[], value: number) => {
+          let best: number | null = null;
+          let bestDist = snap;
+          for (const line of lines) {
+            const dist = Math.abs(line - value);
+            if (dist < bestDist) {
+              best = line;
+              bestDist = dist;
+            }
           }
-          vg.push(line);
+          return best;
+        };
+        // Only snap the edges that are actually being dragged, so fixed edges stay put.
+        if (east) {
+          const line = nearest(vLines, right);
+          if (line != null && line - x >= min) { right = line; vg.push(line); }
         }
-      });
-      [y, y + h / 2, y + h].forEach((edge) => {
-        const line = horizontalLines.find((l) => Math.abs(l - edge) < snap);
-        if (line != null) {
-          if (edge === y) {
-            const diff = line - y;
-            y = line;
-            h -= diff;
-          } else if (edge === y + h) h = line - y;
-          else {
-            const diff = line - (y + h / 2);
-            y += diff;
-          }
-          hg.push(line);
+        if (west) {
+          const line = nearest(vLines, x);
+          if (line != null && right - line >= min) { x = line; vg.push(line); }
         }
-      });
+        if (south) {
+          const line = nearest(hLines, bottom);
+          if (line != null && line - y >= min) { bottom = line; hg.push(line); }
+        }
+        if (north) {
+          const line = nearest(hLines, y);
+          if (line != null && bottom - line >= min) { y = line; hg.push(line); }
+        }
+      }
+
       setGuides({ v: [...new Set(vg)], h: [...new Set(hg)] });
-      updateElementsLive([first.id], { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+      updateElementsLive([first.id], {
+        x: Math.round(x),
+        y: Math.round(y),
+        w: Math.round(Math.max(min, right - x)),
+        h: Math.round(Math.max(min, bottom - y)),
+      });
       return;
     }
 
@@ -762,7 +802,11 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
   return (
     <div
       ref={viewportRef}
-      className="relative min-h-0 flex-1 overflow-hidden bg-ink-950"
+      className="relative min-h-0 flex-1 select-none overflow-hidden bg-ink-950"
+      onDragStart={(e) => e.preventDefault()}
+      onDragOver={onInsertDragOver}
+      onDragLeave={onInsertDragLeave}
+      onDrop={onInsertDrop}
       onPointerDown={(e) => {
         const target = e.target as HTMLElement;
         if (target.closest('[data-canvas-bg]') || target.closest('button') || target.closest('input') || target.closest('select') || target.closest('textarea')) return;
@@ -772,6 +816,13 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
       }}
     >
       <div className="dot-grid pointer-events-none absolute inset-0 opacity-70" />
+      {dropActive && (
+        <div className="pointer-events-none absolute inset-3 z-[980] flex items-start justify-center rounded-[10px] border-2 border-dashed border-select/60 bg-select/[0.04]">
+          <span className="mt-3 rounded-full border border-select/30 bg-ink-850/95 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-select shadow-sm">
+            Drop to add to canvas
+          </span>
+        </div>
+      )}
 
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
         <div
@@ -793,7 +844,7 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
               }
             }}
             className={cn('absolute left-0 top-0 origin-top-left overflow-hidden stage-checker bg-white', showGrid && 'dot-grid')}
-            style={{ width: graphic.width, height: graphic.height, transform: `scale(${zoom})`, cursor: tool === 'hand' || spaceDown ? 'grab' : isDrawTool(tool) ? 'crosshair' : 'default' }}
+            style={{ width: graphic.width, height: graphic.height, transform: `scale(${zoom})`, cursor: tool === 'hand' ? 'grab' : isDrawTool(tool) ? 'crosshair' : 'default' }}
           >
             {showBackdrop && <BroadcastBackdrop />}
             <div className="pointer-events-none absolute inset-0" data-canvas-bg style={{ backgroundImage: showGrid ? 'radial-gradient(rgba(20,24,33,0.10) 1px, transparent 1px)' : 'none', backgroundSize: '24px 24px' }} />
@@ -881,8 +932,8 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
                     <>
                       <div
                         data-handle="rotate"
-                        className="pointer-events-auto absolute left-1/2 cursor-grab"
-                        style={{ top: -26 / zoom, width: 9 / zoom, height: 9 / zoom, marginLeft: -4.5 / zoom, borderRadius: 999, background: '#dff8ff', border: `${1 / zoom}px solid #4cd7ff` }}
+                        className="pointer-events-auto absolute cursor-grab touch-none"
+                        style={{ top: -26 / zoom, width: 9 / zoom, height: 9 / zoom, marginLeft: -4.5 / zoom, borderRadius: 999, background: '#dff8ff', border: `${1 / zoom}px solid #4cd7ff`, touchAction: 'none' }}
                       />
                       <div className="pointer-events-none absolute left-1/2 bg-select/70" style={{ top: -18 / zoom, width: 1 / zoom, height: 18 / zoom }} />
                     </>
@@ -892,7 +943,7 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
                       <div
                         key={key}
                         data-handle={key}
-                        className="pointer-events-auto absolute"
+                        className="pointer-events-auto absolute touch-none"
                         style={{
                           left: `${(ax + 0.5) * 100}%`,
                           top: `${(ay + 0.5) * 100}%`,
@@ -904,6 +955,7 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
                           border: `${1 / zoom}px solid #4cd7ff`,
                           borderRadius: 2 / zoom,
                           cursor: `${key}-resize`,
+                          touchAction: 'none',
                         }}
                       />
                     ))}
@@ -1060,7 +1112,7 @@ export function EditorCanvas({ graphic, theme, data }: { graphic: Graphic; theme
         <IconButton label="Select (V)" active={tool === 'select'} onClick={() => setTool('select')}>
           <MousePointer2 className="h-3.5 w-3.5" />
         </IconButton>
-        <IconButton label="Hand (H) · hold Space to pan" active={tool === 'hand'} onClick={() => setTool('hand')}>
+        <IconButton label="Hand (H) · drag to pan" active={tool === 'hand'} onClick={() => setTool('hand')}>
           <Hand className="h-3.5 w-3.5" />
         </IconButton>
         <div className="my-1 h-px w-4 bg-ink-700" />

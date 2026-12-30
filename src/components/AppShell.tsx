@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
+  LayoutTemplate,
   Layers,
   Layers3,
   Images,
@@ -23,6 +24,7 @@ import { initialsOf, useAuth } from '@/lib/auth';
 
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/templates', label: 'Templates', icon: LayoutTemplate },
   { to: '/themes', label: 'Themes', icon: Layers },
   { to: '/match', label: 'Match', icon: RadioTower },
   { to: '/broadcast', label: 'Layers', icon: Layers3 },
@@ -33,6 +35,7 @@ const nav = [
 
 const titles: Record<string, string> = {
   '': 'Dashboard',
+  templates: 'Templates',
   leaderboard: 'Leaderboard',
   themes: 'My Themes',
   studio: 'Design Studio',
@@ -86,6 +89,7 @@ export function AppShell() {
   const { data, isLoading, isError, refetch } = useBootstrap();
   const { profile, signOut } = useAuth();
   const segment = location.pathname.split('/')[1] ?? '';
+  const isStudio = segment === 'studio' || segment === 'animation';
   const title = titles[segment] ?? 'Studio';
   const studioThemeId = data?.themes[0]?.id;
 
@@ -103,7 +107,8 @@ export function AppShell() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-ink-950 text-paper">
-      <aside className="flex w-[76px] shrink-0 flex-col border-r border-ink-700/90 bg-ink-900">
+      {!isStudio && (
+        <aside className="flex w-[76px] shrink-0 flex-col border-r border-ink-700/90 bg-ink-900">
         <NavLink to="/" className="flex h-[52px] items-center justify-center border-b border-ink-700/80" aria-label="Cricket Motion Studio home">
           <Logo />
         </NavLink>
@@ -139,7 +144,8 @@ export function AppShell() {
             <span className="text-[12px] uppercase tracking-[0.08em]">Producer</span>
           </button>
         </div>
-      </aside>
+        </aside>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-[52px] shrink-0 items-center gap-3 border-b border-ink-700/90 bg-ink-900/95 px-3.5">
@@ -161,25 +167,29 @@ export function AppShell() {
           <div className="flex-1" />
 
           <div className="flex items-center gap-2">
-            <ConnectionPill />
-            <div className="hidden h-4 w-px bg-ink-700 md:block" />
-            <a
-              href={studioThemeId ? `/output/${studioThemeId}` : '/output'}
-              target="_blank"
-              rel="noreferrer"
-              className="hidden items-center gap-1.5 rounded-[5px] border border-ink-600 bg-ink-800 px-2.5 py-[6px] text-[12px] font-medium text-paper transition-colors hover:border-ink-500 hover:bg-ink-750 md:flex"
-              title="Open browser output in a new tab"
-            >
-              <Activity className="h-3.5 w-3.5 text-live" />
-              Preview output
-            </a>
-            <button
-              onClick={() => navigate('/themes?create=1')}
-              className="flex items-center gap-1.5 rounded-[5px] border border-accent bg-accent px-2.5 py-[6px] text-[12px] font-semibold text-white transition-colors hover:bg-[#b7371c]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New theme
-            </button>
+            {!isStudio && (
+              <>
+                <ConnectionPill />
+                <div className="hidden h-4 w-px bg-ink-700 md:block" />
+                <a
+                  href={studioThemeId ? `/output/${studioThemeId}` : '/output'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hidden items-center gap-1.5 rounded-[5px] border border-ink-600 bg-ink-800 px-2.5 py-[6px] text-[12px] font-medium text-paper transition-colors hover:border-ink-500 hover:bg-ink-750 md:flex"
+                  title="Open browser output in a new tab"
+                >
+                  <Activity className="h-3.5 w-3.5 text-live" />
+                  Preview output
+                </a>
+                <button
+                  onClick={() => navigate('/themes?create=1')}
+                  className="flex items-center gap-1.5 rounded-[5px] border border-accent bg-accent px-2.5 py-[6px] text-[12px] font-semibold text-white transition-colors hover:bg-[#b7371c]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New theme
+                </button>
+              </>
+            )}
             {profile && (
               <Menu
                 align="right"

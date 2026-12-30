@@ -9,7 +9,6 @@ import {
   CloudOff,
   ExternalLink,
   Eye,
-  Grid3x3,
   Maximize2,
   PanelLeft,
   PanelRight,
@@ -18,12 +17,9 @@ import {
   Redo2,
   RefreshCw,
   Save,
-  Scan,
   Share2,
   Undo2,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import type { GraphicKey, SceneElement, Theme } from '@/domain/types';
 import { GRAPHIC_LABELS, GRAPHIC_KEYS } from '@/domain/types';
@@ -273,17 +269,13 @@ export function StudioPage() {
   const future = useEditor((s) => s.future.length);
   const loadTheme = useEditor((s) => s.loadTheme);
   const setActiveGraphic = useEditor((s) => s.setActiveGraphic);
+  const studioMode = useEditor((s) => s.studioMode);
+  const setStudioMode = useEditor((s) => s.setStudioMode);
   const undo = useEditor((s) => s.undo);
   const redo = useEditor((s) => s.redo);
   const markSaved = useEditor((s) => s.markSaved);
-  const setZoom = useEditor((s) => s.setZoom);
-  const zoom = useEditor((s) => s.zoom);
   const playing = useEditor((s) => s.playing);
   const togglePlaying = useEditor((s) => s.togglePlaying);
-  const showGrid = useEditor((s) => s.showGrid);
-  const toggleGrid = useEditor((s) => s.toggleGrid);
-  const showSafeAreas = useEditor((s) => s.showSafeAreas);
-  const toggleSafeAreas = useEditor((s) => s.toggleSafeAreas);
   const clearSelection = useEditor((s) => s.clearSelection);
   const duplicateSelected = useEditor((s) => s.duplicateSelected);
   const deleteSelected = useEditor((s) => s.deleteSelected);
@@ -520,7 +512,7 @@ export function StudioPage() {
         setPreview(false);
         return;
       }
-      if (e.key.toLowerCase() === 'k') {
+      if (e.code === 'Space' || e.key === ' ' || e.key.toLowerCase() === 'k') {
         e.preventDefault();
         togglePlaying();
         return;
@@ -681,19 +673,23 @@ export function StudioPage() {
         )}
 
         <div className="ml-auto flex items-center gap-1">
-          <div className="hidden items-center gap-0.5 rounded-[4px] border border-ink-700 bg-ink-850 px-0.5 min-[1320px]:flex">
-            <IconButton label="Zoom out" size="xs" onClick={() => setZoom(zoom - 0.05)}><ZoomOut className="h-3 w-3" /></IconButton>
-            <span className="w-9 text-center text-[12px] tabular-nums text-muted">{Math.round(zoom * 100)}%</span>
-            <IconButton label="Zoom in" size="xs" onClick={() => setZoom(zoom + 0.05)}><ZoomIn className="h-3 w-3" /></IconButton>
+          <div className="mr-1 flex items-center rounded-[5px] border border-ink-700 bg-ink-850 p-0.5" role="group" aria-label="Studio mode">
+            {(['simple', 'pro'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setStudioMode(mode)}
+                aria-pressed={studioMode === mode}
+                title={mode === 'simple' ? 'Simple: focus on layout and style' : 'Pro: timeline, keyframes and motion presets'}
+                className={cn(
+                  'h-[22px] rounded-[3px] px-2 text-[11px] font-medium capitalize transition-colors',
+                  studioMode === mode ? 'bg-ink-750 text-paper shadow-[0_1px_0_rgba(20,24,33,0.06)]' : 'text-muted hover:text-paper',
+                )}
+              >
+                {mode}
+              </button>
+            ))}
           </div>
-          <div className="hidden items-center gap-0.5 min-[1320px]:flex">
-            <IconButton label="Toggle grid" active={showGrid} onClick={toggleGrid}><Grid3x3 className="h-3.5 w-3.5" /></IconButton>
-            <IconButton label="Toggle safe areas" active={showSafeAreas} onClick={toggleSafeAreas}><Scan className="h-3.5 w-3.5" /></IconButton>
-          </div>
-          <IconButton label={playing ? 'Pause motion (K)' : 'Play motion (K)'} onClick={togglePlaying}>
-            {playing ? <Pause className="h-3.5 w-3.5 text-live" /> : <Play className="h-3.5 w-3.5" />}
-          </IconButton>
-          <div className="mx-1 hidden h-4 w-px bg-ink-700 min-[1120px]:block" />
           {role === 'owner' && (
             <Button
               size="sm"
@@ -716,21 +712,8 @@ export function StudioPage() {
           <LeftDock theme={theme} graphicKey={graphic.key} />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-7 shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap border-b border-ink-700/60 bg-ink-900/70 px-3 text-[12px] uppercase tracking-[0.09em] text-muted">
-            <span className="text-paper/70">{graphic.width} × {graphic.height}</span>
-            <span>/</span>
-            <span>{countLayers(graphic.elements)} layers</span>
-            <span className="hidden sm:inline">/</span>
-            <span className="hidden sm:inline">{graphic.animations.length} motion tracks</span>
-            <span className="hidden md:inline">/</span>
-            <span className="hidden text-select/70 md:inline">Live data bound</span>
-            <div className="ml-auto hidden items-center gap-2 min-[1320px]:flex">
-              <Badge tone="live"><span className="h-1 w-1 rounded-full bg-live" /> Live preview bus</Badge>
-              <span>Autosave on</span>
-            </div>
-          </div>
           <EditorCanvas graphic={graphic} theme={theme} data={canvasView} />
-          <Timeline graphic={graphic} />
+          {studioMode === 'pro' && <Timeline graphic={graphic} />}
         </div>
         <div className={cn('z-30 shrink-0', mobilePanel === 'inspector' ? 'absolute inset-y-0 right-0 flex shadow-[-20px_0_50px_rgba(20,24,33,0.16)]' : 'hidden min-[1320px]:flex')}>
           <Inspector theme={theme} graphicKey={graphic.key} />

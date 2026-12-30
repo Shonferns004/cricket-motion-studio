@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ChevronDown,
@@ -38,6 +38,7 @@ import { BLOCKS, primitiveBlock, typeBlock } from '@/domain/components';
 import { ANIMATION_PRESETS, LOOP_PRESETS } from '@/domain/animations';
 import { buildGraphic } from '@/domain/graphics';
 import { normalizeGraphicKey, useEditor } from '@/store/editorStore';
+import { writeInsertPayload, type PrimitiveKind, type TypeBlockKind } from '@/lib/dragInsert';
 import { useBootstrap } from '@/hooks/useStudio';
 import { api } from '@/lib/api';
 import { useQueryClient } from '@tanstack/react-query';
@@ -90,7 +91,7 @@ const iconFor = (el: SceneElement) => {
 export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: string }) {
   const [tab, setTab] = useState<DockTab>('layers');
   const [query, setQuery] = useState('');
-  const [collapsedLayers, setCollapsedLayers] = useState<Record<string, boolean>>({});
+  const [expandedLayers, setExpandedLayers] = useState<Record<string, boolean>>({});
   const [dropTarget, setDropTarget] = useState<{ id: string; mode: 'inside' | 'before' | 'after' } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [savedName, setSavedName] = useState('');
@@ -123,6 +124,39 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
   const moveElement = useEditor((s) => s.moveElement);
   const nudgeLayer = useEditor((s) => s.nudgeLayer);
   const updateElement = useEditor((s) => s.updateElement);
+  const updateElements = useEditor((s) => s.updateElements);
+  const studioMode = useEditor((s) => s.studioMode);
+
+  useEffect(() => {
+    if (studioMode === 'simple' && tab === 'motion') setTab('layers');
+  }, [studioMode, tab]);
+
+  const applyBrandColor = (color: string) => {
+    if (!selectedIds.length || !graphic) return;
+    const findEl = (els: SceneElement[], id: string): SceneElement | undefined => {
+      for (const el of els) {
+        if (el.id === id) return el;
+        if (el.children?.length) {
+          const hit = findEl(el.children, id);
+          if (hit) return hit;
+        }
+      }
+      return undefined;
+    };
+    const picked = selectedIds
+      .map((id) => findEl(graphic.elements, id))
+      .filter((el): el is SceneElement => !!el);
+    if (!picked.length) return;
+    const hasText = picked.some((el) => el.type === 'text');
+    const hasShape = picked.some((el) => el.type !== 'text');
+    updateElements(selectedIds, {
+      style: {
+        ...(hasText ? { color } : {}),
+        ...(hasShape ? { fill: solid(color) } : {}),
+      },
+    });
+    toast('Brand colour applied', `${picked.length} layer${picked.length > 1 ? 's' : ''} updated.`, 'ok');
+  };
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
   const setElementLoop = useEditor((s) => s.setElementLoop);
   const renameGraphic = useEditor((s) => s.renameGraphic);
@@ -140,14 +174,15 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
       for (const el of [...elements].reverse()) {
         if (q && !el.name.toLowerCase().includes(q) && !(el.children?.length && hasMatch(el.children))) continue;
         rows.push({ el, depth });
-        if (el.type === 'group' && el.children?.length && (!collapsedLayers[el.id] || !!q)) {
+        // Groups stay collapsed by default (including newly created ones); expand with the chevron or search.
+        if (el.type === 'group' && el.children?.length && (expandedLayers[el.id] || !!q)) {
           walk(el.children, depth + 1);
         }
       }
     };
     walk(graphic?.elements ?? [], 0);
     return rows;
-  }, [graphic?.elements, query, collapsedLayers]);
+  }, [graphic?.elements, query, expandedLayers]);
 
   const totalLayers = useMemo(() => {
     const count = (elements: SceneElement[]): number =>
@@ -371,6 +406,7 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
     { id: 'motion', label: 'Animation presets', icon: Sparkles },
     { id: 'templates', label: 'Templates', icon: LayoutTemplate },
   ];
+  const visibleTabs = tabMeta.filter((t) => studioMode === 'pro' || t.id !== 'motion');
 
   return (
     <aside className="flex w-[266px] shrink-0 flex-col border-r border-ink-700/80 bg-ink-900">
@@ -388,8 +424,11 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                 : totalLayers}
         </span>
       </div>
-      <div className="grid grid-cols-5 border-b border-ink-700/80">
-        {tabMeta.map((t) => (
+      <div
+        className="grid border-b border-ink-700/80"
+        style={{ gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))` }}
+      >
+        {visibleTabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
@@ -483,12 +522,12 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setCollapsedLayers((prev) => ({ ...prev, [el.id]: !prev[el.id] }));
+                        setExpandedLayers((prev) => ({ ...prev, [el.id]: !prev[el.id] }));
                       }}
                       className="flex h-4 w-3 shrink-0 items-center justify-center text-muted hover:text-paper"
-                      title={collapsedLayers[el.id] ? 'Expand group' : 'Collapse group'}
+                      title={expandedLayers[el.id] ? 'Collapse group' : 'Expand group'}
                     >
-                      <ChevronDown className={cn('h-3 w-3 transition-transform', collapsedLayers[el.id] && '-rotate-90')} />
+                      <ChevronDown className={cn('h-3 w-3 transition-transform', !expandedLayers[el.id] && '-rotate-90')} />
                     </button>
                   ) : (
                     <span className="w-3 shrink-0" />
@@ -578,7 +617,13 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
               <div className="mt-1.5 space-y-0.5 border-t border-ink-700 pt-1.5">
                 {savedComponents.map((entry) => (
                   <div key={entry.id} className="flex items-center gap-1 rounded-[3px] px-1 py-0.5 hover:bg-ink-800">
-                    <button onClick={() => insertComponent(entry)} className="min-w-0 flex-1 truncate text-left text-[12px] text-paper/80 hover:text-paper" title="Insert component">
+                    <button
+                      onClick={() => insertComponent(entry)}
+                      draggable
+                      onDragStart={(e) => writeInsertPayload(e, { kind: 'component', id: entry.id })}
+                      className="min-w-0 flex-1 cursor-grab truncate text-left text-[12px] text-paper/80 hover:text-paper active:cursor-grabbing"
+                      title="Click to insert · drag onto the canvas to place"
+                    >
                       {entry.name}
                     </button>
                     <span className="text-[7.5px] text-muted">{entry.element.children?.length ?? 0}L</span>
@@ -622,7 +667,10 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                 <button
                   key={block.id}
                   onClick={() => addBlock(block.id)}
-                  className="group flex w-full items-start gap-2 rounded-[5px] border border-ink-700 bg-ink-850 p-2 text-left transition-colors hover:border-ink-600 hover:bg-ink-800"
+                  draggable
+                  onDragStart={(e) => writeInsertPayload(e, { kind: 'block', id: block.id })}
+                  title="Click to add · drag onto the canvas to place"
+                  className="group flex w-full cursor-grab items-start gap-2 rounded-[5px] border border-ink-700 bg-ink-850 p-2 text-left transition-colors hover:border-ink-600 hover:bg-ink-800 active:cursor-grabbing"
                 >
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border border-ink-600 bg-ink-800 text-accent">
                     <Plus className="h-3 w-3" />
@@ -650,9 +698,11 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                 return (
                   <button
                     key={String(kind)}
-                    onClick={() => addElement(primitiveBlock(kind as 'rect', theme))}
-                    title={String(label)}
-                    className="flex h-9 items-center justify-center rounded-[4px] border border-ink-700 bg-ink-850 text-muted transition-colors hover:border-ink-600 hover:text-paper"
+                    onClick={() => addElement(primitiveBlock(kind as PrimitiveKind, theme))}
+                    draggable
+                    onDragStart={(e) => writeInsertPayload(e, { kind: 'primitive', id: kind as PrimitiveKind })}
+                    title={`${String(label)} · click or drag onto the canvas`}
+                    className="flex h-9 cursor-grab items-center justify-center rounded-[4px] border border-ink-700 bg-ink-850 text-muted transition-colors hover:border-ink-600 hover:text-paper active:cursor-grabbing"
                   >
                     <I className="h-3.5 w-3.5" />
                   </button>
@@ -671,16 +721,38 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
               ].map(([kind, label]) => (
                 <button
                   key={kind}
-                  onClick={() => addElement(typeBlock(kind as 'heading', theme))}
-                  className="h-8 rounded-[4px] border border-ink-700 bg-ink-850 text-[12px] text-muted transition-colors hover:border-ink-600 hover:text-paper"
+                  onClick={() => addElement(typeBlock(kind as TypeBlockKind, theme))}
+                  draggable
+                  onDragStart={(e) => writeInsertPayload(e, { kind: 'type', id: kind as TypeBlockKind })}
+                  title="Click to add · drag onto the canvas to place"
+                  className="h-8 cursor-grab rounded-[4px] border border-ink-700 bg-ink-850 text-[12px] text-muted transition-colors hover:border-ink-600 hover:text-paper active:cursor-grabbing"
                 >
                   {label}
                 </button>
               ))}
             </div>
           </div>
+          <div>
+            <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">Brand colours</p>
+            <div className="flex flex-wrap gap-1">
+              {(Object.entries(theme.palette) as Array<[keyof Theme['palette'], string]>).map(([key, color]) => (
+                <button
+                  key={key}
+                  type="button"
+                  disabled={!selectedIds.length}
+                  onClick={() => applyBrandColor(color)}
+                  title={selectedIds.length ? `Apply ${key} to the selected layer${selectedIds.length > 1 ? 's' : ''}` : 'Select a layer first'}
+                  className="flex items-center gap-1 rounded-[4px] border border-ink-700 bg-ink-850 px-1.5 py-1 text-[10px] capitalize text-muted transition-colors hover:border-ink-600 hover:text-paper disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <span className="h-3 w-3 rounded-[2px] border border-black/10" style={{ background: color }} />
+                  {key}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-muted">Select a layer, then tap a swatch to recolour it with the brand palette.</p>
+          </div>
           <p className="rounded-[4px] border border-ink-700 bg-ink-850/60 p-2 text-[12px] leading-relaxed text-muted">
-            Blocks are composed of named, independently editable layers. Text fields carry live match bindings.
+            Blocks are composed of named, independently editable layers. Click to add, or drag any item onto the canvas to place it exactly where you want.
           </p>
         </div>
       )}
@@ -720,8 +792,18 @@ export function LeftDock({ theme, graphicKey }: { theme: Theme; graphicKey: stri
                       const el = image(asset.name, isPortrait ? 740 : 820, isPortrait ? 260 : 400, isPortrait ? 400 : 280, isPortrait ? 520 : 280, asset.src, { role: 'asset' });
                       addElement(el);
                     }}
-                    className="group overflow-hidden rounded-[4px] border border-ink-700 bg-ink-850 text-left transition-colors hover:border-select/40"
-                    title={`Add ${asset.name}`}
+                    draggable
+                    onDragStart={(e) =>
+                      writeInsertPayload(e, {
+                        kind: 'asset',
+                        id: asset.id,
+                        name: asset.name,
+                        src: asset.src,
+                        portrait: asset.kind === 'portrait',
+                      })
+                    }
+                    className="group cursor-grab overflow-hidden rounded-[4px] border border-ink-700 bg-ink-850 text-left transition-colors hover:border-select/40 active:cursor-grabbing"
+                    title={`Add ${asset.name} · click or drag onto the canvas`}
                   >
                     <span className="block aspect-square overflow-hidden bg-ink-900">
                       <img src={asset.src} alt={asset.name} className="h-full w-full object-contain p-1.5 transition-transform duration-200 group-hover:scale-[1.04]" />

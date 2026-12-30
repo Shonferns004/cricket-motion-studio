@@ -15,6 +15,7 @@
     "test:package": "tsx scripts/test-package.ts",
     "test:live": "tsx scripts/test-live.ts",
     "db:check": "tsx scripts/check-supabase.ts",
+    "db:import": "tsx scripts/import-json-to-postgres.ts",
     "test:realtime": "tsx scripts/test-realtime.ts",
     "qa": "tsx scripts/qa-ui.ts",
     "qa:replay": "tsx scripts/qa-replay.ts"
@@ -29,6 +30,7 @@
     "jszip": "^3.10.1",
     "lucide-react": "^0.468.0",
     "nanoid": "^5.0.9",
+    "pg": "^8.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.1",
@@ -46,6 +48,7 @@
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^18.3.17",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

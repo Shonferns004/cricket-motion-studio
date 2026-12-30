@@ -8,8 +8,9 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  CircleHelp,
   Diamond,
-  Minus,
+  Info,
   MousePointer2,
   Pause,
   Play,
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react';
 import type { AnimationTrack, Graphic, SceneElement } from '@/domain/types';
 import { useEditor } from '@/store/editorStore';
-import { Button, IconButton, NumberField, Select, toast } from '@/components/ui';
+import { Button, IconButton, Select, toast } from '@/components/ui';
 import { cn, timecode } from '@/lib/utils';
 import { graphicDuration } from '@/domain/animations';
 
@@ -30,6 +31,10 @@ const SNAP = 20; // 1/20s
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const snapTime = (time: number) => Math.round(time * SNAP) / SNAP;
+
+function flattenTree(el: SceneElement): SceneElement[] {
+  return [el, ...(el.children ?? []).flatMap(flattenTree)];
+}
 
 function clipColor(el: SceneElement) {
   if (el.role === 'panel' || el.role === 'background') return '#5b8cff';
@@ -55,6 +60,7 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState(true);
+  const [showHelp, setShowHelp] = useState(false);
 
   const playhead = useEditor((s) => s.playhead);
   const setPlayhead = useEditor((s) => s.setPlayhead);
@@ -72,8 +78,6 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
   const updateKeyframeLive = useEditor((s) => s.updateKeyframeLive);
   const updateElementsLive = useEditor((s) => s.updateElementsLive);
   const beginHistory = useEditor((s) => s.beginHistory);
-  const setGraphicDuration = useEditor((s) => s.setGraphicDuration);
-  const setFps = useEditor((s) => s.setFps);
   const timelineZoom = useEditor((s) => s.timelineZoom);
   const setTimelineZoom = useEditor((s) => s.setTimelineZoom);
   const applyAnimationPreset = useEditor((s) => s.applyAnimationPreset);
@@ -83,24 +87,30 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
   const deleteSelected = useEditor((s) => s.deleteSelected);
 
   const duration = graphicDuration(graphic);
-  const width = Math.max(720, Math.round(duration * 128 * timelineZoom));
+  const width = Math.max(640, Math.round(duration * 128 * timelineZoom));
   const pxPerSecond = width / Math.max(0.01, duration);
 
   const rows = useMemo(() => {
     const animated = new Set(graphic.animations.map((t) => t.elementId));
-    const matches = (e: SceneElement) => showAll || animated.has(e.id) || !!e.clip || selectedIds.includes(e.id);
-    const collect = (elements: SceneElement[], depth: number, force: boolean): Array<{ el: SceneElement; depth: number }> => {
-      const out: Array<{ el: SceneElement; depth: number }> = [];
-      for (const el of elements) {
-        const include = force || matches(el);
-        const childRows = el.children?.length ? collect(el.children, depth + 1, force || include) : [];
-        if (!include && !childRows.length) continue;
-        out.push({ el, depth });
-        out.push(...childRows);
+    const hasActivity = (e: SceneElement): boolean =>
+      showAll || animated.has(e.id) || !!e.clip || selectedIds.includes(e.id) || (e.children ?? []).some(hasActivity);
+    const containsSelected = (e: SceneElement): boolean =>
+      selectedIds.includes(e.id) || (e.children ?? []).some(containsSelected);
+    const out: Array<{ el: SceneElement; depth: number }> = [];
+    const pushSelectedChildren = (parent: SceneElement, depth: number) => {
+      for (const child of parent.children ?? []) {
+        if (selectedIds.includes(child.id)) out.push({ el: child, depth });
+        else if (containsSelected(child)) pushSelectedChildren(child, depth + 1);
       }
-      return out;
     };
-    return collect(graphic.elements, 0, false);
+    for (const el of graphic.elements) {
+      if (!hasActivity(el)) continue;
+      out.push({ el, depth: 0 });
+      // A group is always ONE row. A child row only appears when that child is selected
+      // (for example from the Layers panel), so nested timing stays editable on demand.
+      if (el.type === 'group' && el.children?.length) pushSelectedChildren(el, 1);
+    }
+    return out;
   }, [graphic, showAll, selectedIds]);
 
   if (!expanded) {
@@ -260,17 +270,6 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
         <span className="min-w-[86px] font-mono text-[11px] tabular-nums text-paper">{timecode(playhead, graphic.fps)}</span>
         <span className="text-[11px] text-muted">/ {timecode(duration, graphic.fps)}</span>
 
-        <div className="ml-2 flex items-center gap-1">
-          <span className="hidden text-[11px] uppercase tracking-[0.08em] text-muted min-[1320px]:inline">Dur</span>
-          <div className="hidden items-center gap-1 min-[1320px]:flex">
-            <NumberField value={graphic.duration} onChange={setGraphicDuration} min={0.2} max={60} step={0.1} suffix="s" className="w-[62px]" />
-            <span className="ml-1 text-[11px] uppercase tracking-[0.08em] text-muted">FPS</span>
-            <Select value={graphic.fps} onChange={(e) => setFps(Number(e.target.value))} className="h-6 w-[62px] text-[11px]">
-              {[24, 25, 30, 50, 60].map((f) => <option key={f} value={f}>{f}</option>)}
-            </Select>
-          </div>
-        </div>
-
         <div className="ml-auto flex items-center gap-1">
           <div className="flex items-center gap-0.5">
             <IconButton label="Split at playhead" size="xs" disabled={!selectedIds.length} onClick={splitSelectedAtPlayhead}><Scissors className="h-3 w-3" /></IconButton>
@@ -278,7 +277,14 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
             <IconButton label="Cut right of playhead" size="xs" disabled={!selectedIds.length} onClick={trimSelectedClipRight}><ArrowRightToLine className="h-3 w-3" /></IconButton>
             <IconButton label="Delete selected" size="xs" disabled={!selectedIds.length} onClick={deleteSelected}><Trash2 className="h-3 w-3" /></IconButton>
           </div>
-          <Button size="xs" variant="outline" icon={<Diamond className="h-3 w-3" />} onClick={() => { addKeyframe(); toast('Keyframe added', `At ${playhead.toFixed(2)}s`); }} disabled={!selectedIds.length}>
+          <Button
+            size="xs"
+            variant="outline"
+            icon={<Diamond className="h-3 w-3" />}
+            onClick={() => { addKeyframe(); toast('Keyframe added', `At ${playhead.toFixed(2)}s`); }}
+            disabled={!selectedIds.length}
+            title="Add a keyframe at the playhead for the selected layer"
+          >
             Key
           </Button>
           <Button
@@ -286,11 +292,11 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
             variant="outline"
             icon={<ArrowRightLeft className="h-3 w-3" />}
             onClick={() => { applyInOut(); toast('In / Out applied', 'Entrance, hold, exit. Plays once.', 'ok'); }}
-            title="Add entrance and exit keyframes to the selected layers"
+            title="Auto animate: add an entrance and an exit to the selected layers"
           >
             In + Out
           </Button>
-          <Button size="xs" variant="ghost" onClick={() => { applyOutro(); toast('Outro added', 'Selected layers exit at the end.', 'ok'); }} title="Add an exit at the end">Out</Button>
+          <Button size="xs" variant="ghost" onClick={() => { applyOutro(); toast('Outro added', 'Selected layers exit at the end.', 'ok'); }} title="Add an exit animation at the end">Out</Button>
           <Select
             value=""
             onChange={(e) => {
@@ -300,16 +306,20 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
                 e.target.value = '';
               }
             }}
-            className="h-6 w-[128px] text-[11px]"
+            className="h-6 w-[112px] text-[11px]"
             disabled={!selectedIds.length}
+            title="Apply an animation preset to the selected layer"
           >
             <option value="">Preset…</option>
             {['broadcast-reveal', 'cinematic-reveal', 'mask-wipe', 'scale-pop', 'rotate-3d', 'light-sweep', 'spring-rise', 'six-explosion', 'wicket-drama'].map((id) => <option key={id} value={id}>{id.replace(/-/g, ' ')}</option>)}
           </Select>
-          <IconButton label="Show all layers" size="xs" active={showAll} onClick={() => setShowAll((v) => !v)}>
+          <IconButton label="Show every layer (including layers without animation)" size="xs" active={showAll} onClick={() => setShowAll((v) => !v)}>
             <MousePointer2 className="h-3 w-3" />
           </IconButton>
-          <div className="hidden items-center gap-1 min-[1200px]:flex">
+          <IconButton label="How to use the timeline" size="xs" active={showHelp} onClick={() => setShowHelp((v) => !v)}>
+            <CircleHelp className="h-3.5 w-3.5" />
+          </IconButton>
+          <div className="hidden items-center gap-1 min-[1600px]:flex">
             <IconButton label="Timeline zoom out" size="xs" onClick={() => setTimelineZoom(timelineZoom - 0.25)}><ZoomOut className="h-3 w-3" /></IconButton>
             <span className="w-8 text-center text-[11px] tabular-nums text-muted">{Math.round(timelineZoom * 100)}%</span>
             <IconButton label="Timeline zoom in" size="xs" onClick={() => setTimelineZoom(timelineZoom + 0.25)}><ZoomIn className="h-3 w-3" /></IconButton>
@@ -317,6 +327,18 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
           <IconButton label="Collapse timeline" size="xs" onClick={() => setExpanded(false)}><ChevronDown className="h-3 w-3" /></IconButton>
         </div>
       </div>
+
+      {showHelp && (
+        <div className="flex shrink-0 items-start gap-2 border-b border-ink-700/70 bg-ink-850 px-3 py-2 text-[11px] leading-relaxed text-muted">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-select" />
+          <div className="space-y-0.5">
+            <p><span className="font-semibold text-paper">How to read this timeline:</span> each row is one layer from your canvas. A group shows as a single row covering all the layers inside it.</p>
+            <p><span className="font-semibold text-paper">Coloured bar</span> = the time that layer is visible on screen. Drag the bar to move it in time; drag its left/right edge to shorten or lengthen it.</p>
+            <p><span className="font-semibold text-paper">◆ Diamond</span> = keyframe, a saved animation point. Double-click any empty lane to add one, then drag it to retime.</p>
+            <p><span className="font-semibold text-paper">Red line</span> = playhead, the exact moment shown on the canvas. Press Space to play or pause.</p>
+          </div>
+        </div>
+      )}
 
       <div
         ref={scrollRef}
@@ -330,49 +352,60 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
             if (e.target === e.currentTarget) clearSelection();
           }}
         >
-          <div className="sticky top-0 z-30 flex h-7 border-b border-ink-700/80 bg-ink-900">
-            <div className="sticky left-0 z-40 flex w-[210px] shrink-0 items-center border-r border-ink-700/80 bg-ink-900 px-2 text-[11px] uppercase tracking-[0.08em] text-muted">
-              Tracks
-            </div>
-            <div
-              className="relative cursor-ew-resize select-none border-l border-ink-800 timeline-grid"
-              style={{ width }}
-              onPointerDown={startScrub}
-              title="Scrub playhead"
-            >
-              {ticks.map((time) => {
-                const x = (time / duration) * width;
-                const label = Math.abs(time % 1) < 0.001 || tickStep >= 1;
-                return (
-                  <div key={time} className="absolute bottom-0" style={{ left: x }}>
-                    <div className={cn('w-px', label ? 'h-2.5 bg-ink-500' : 'h-1.5 bg-ink-600')} />
-                    {label && <span className="absolute bottom-2.5 left-1.5 text-[10px] tabular-nums text-muted">{time.toFixed(tickStep < 1 ? 1 : 0)}s</span>}
-                  </div>
-                );
-              })}
-              <div className="timeline-playhead absolute top-0 z-40 h-full" style={{ left: (playhead / duration) * width }}>
-                <div className="absolute -left-[5px] -top-0 h-2.5 w-2.5 rotate-45 bg-accent" />
+          <div className="relative">
+            <div className="sticky top-0 z-30 flex h-7 border-b border-ink-700/80 bg-ink-900">
+              <div className="sticky left-0 z-40 flex w-[210px] shrink-0 items-center border-r border-ink-700/80 bg-ink-900 px-2 text-[11px] uppercase tracking-[0.08em] text-muted">
+                Layer timing
+              </div>
+              <div
+                className="relative cursor-ew-resize select-none border-l border-ink-800 timeline-grid"
+                style={{ width }}
+                onPointerDown={startScrub}
+                title="Scrub playhead"
+              >
+                {ticks.map((time) => {
+                  const x = (time / duration) * width;
+                  const label = Math.abs(time % 1) < 0.001 || tickStep >= 1;
+                  return (
+                    <div key={time} className="absolute bottom-0" style={{ left: x }}>
+                      <div className={cn('w-px', label ? 'h-2.5 bg-ink-500' : 'h-1.5 bg-ink-600')} />
+                      {label && <span className="absolute bottom-2.5 left-1.5 text-[10px] tabular-nums text-muted">{time.toFixed(tickStep < 1 ? 1 : 0)}s</span>}
+                    </div>
+                  );
+                })}
+                <div className="timeline-playhead absolute top-0 z-40 h-full" style={{ left: (playhead / duration) * width }}>
+                  <div className="absolute -left-[5px] -top-0 h-2.5 w-2.5 rotate-45 bg-accent" />
+                </div>
               </div>
             </div>
-          </div>
 
-          {rows.length === 0 && (
-            <div className="flex h-24 items-center justify-center text-[11px] text-muted">
-              Select a layer and add a keyframe to start a motion track.
-            </div>
-          )}
+            {rows.length === 0 && (
+              <div className="flex h-24 items-center justify-center px-4 text-center text-[11px] text-muted">
+                Nothing to time yet. Add a shape or text on the canvas, or select a layer — its timing bar will appear here.
+              </div>
+            )}
 
-          {rows.map(({ el, depth }, rowIndex) => {
-            const track = graphic.animations.find((a) => a.elementId === el.id);
-            const active = selectedIds.includes(el.id);
-            const color = clipColor(el);
-            const keyTimes = track ? track.keyframes.map((k) => k.time) : [];
-            const animated = keyTimes.length >= 2;
-            const hasClip = !!el.clip || animated;
-            const clipStart = el.clip ? clamp(el.clip.start, 0, duration) : 0;
-            const clipEnd = el.clip ? clamp(el.clip.end, 0, duration) : duration;
-            const clipWidth = Math.max(hasClip ? 22 : 0, ((clipEnd - clipStart) / duration) * width);
-            return (
+            {rows.map(({ el, depth }, rowIndex) => {
+              const isGroupRow = el.type === 'group' && !!el.children?.length && depth === 0;
+              const descendants = isGroupRow ? el.children!.flatMap(flattenTree) : [];
+              const subtreeEls = isGroupRow ? [el, ...descendants] : [el];
+              const timingEls = isGroupRow ? (el.clip ? subtreeEls : descendants) : [el];
+              const memberTracks = subtreeEls.flatMap((m) => graphic.animations.filter((a) => a.elementId === m.id));
+              const ownTrack = graphic.animations.find((a) => a.elementId === el.id);
+              const tracksForMarkers = isGroupRow ? memberTracks : ownTrack ? [ownTrack] : [];
+              const markers = tracksForMarkers.flatMap((track) => track.keyframes.map((k) => ({ track, k })));
+              const active = selectedIds.includes(el.id);
+              const color = clipColor(el);
+              const clipped = timingEls.filter((m) => m.clip);
+              const allClipped = timingEls.length > 0 && timingEls.every((m) => m.clip);
+              const clipStart = allClipped ? Math.min(...clipped.map((m) => clamp(m.clip!.start, 0, duration))) : 0;
+              const clipEnd = allClipped ? Math.max(...clipped.map((m) => clamp(m.clip!.end, 0, duration))) : duration;
+              const animating = memberTracks.some((track) => track.keyframes.length >= 2);
+              const hasClip = isGroupRow
+                ? clipped.length > 0 || memberTracks.length > 0
+                : !!el.clip || animating;
+              const clipWidth = Math.max(hasClip ? 22 : 0, ((clipEnd - clipStart) / duration) * width);
+              return (
               <div key={el.id} className="flex border-b border-ink-800/70" style={{ height: ROW_H }}>
                 <div
                   className={cn(
@@ -385,6 +418,11 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
                     {depth > 0 && <span className="h-2.5 w-2 shrink-0 rounded-bl-[2px] border-b border-l border-ink-600" />}
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
                     <span className="min-w-0 flex-1 truncate">{rowIndex + 1 < 10 ? '0' : ''}{rowIndex + 1} {el.name}</span>
+                    {isGroupRow && (
+                      <span className="shrink-0 rounded-[3px] bg-ink-800 px-1 py-px text-[9px] tabular-nums text-muted">
+                        {descendants.length} layers
+                      </span>
+                    )}
                   </button>
                 </div>
 
@@ -409,96 +447,149 @@ export function Timeline({ graphic }: { graphic: Graphic }) {
                   {/* full-length lane */}
                   <div className="pointer-events-none absolute inset-x-0 top-1/2 h-[1px] -translate-y-1/2 bg-white/[0.045]" />
 
+                  {isGroupRow && !hasClip && (
+                    <div className="pointer-events-none flex h-full items-center pl-3 text-[10px] italic text-muted/60">
+                      Group · {descendants.length} layers — select a layer inside to time it
+                    </div>
+                  )}
+
                   {hasClip && (
                     <div
                       draggable={false}
                       onDragStart={(e) => e.preventDefault()}
-                      onPointerDown={(e) => moveClip(e, el, track, clipStart, clipEnd)}
-                      className={cn('group absolute top-[3px] z-10 h-[26px] cursor-grab select-none overflow-hidden rounded-[5px] border border-white/60 transition-shadow active:cursor-grabbing', active ? 'ring-1 ring-white/60' : '')}
+                      onPointerDown={
+                        isGroupRow
+                          ? (e) => {
+                              e.stopPropagation();
+                              select([el.id]);
+                            }
+                          : (e) => moveClip(e, el, ownTrack, clipStart, clipEnd)
+                      }
+                      className={cn(
+                        'group absolute top-[3px] z-10 h-[24px] select-none overflow-hidden rounded-[4px] border border-white/50 transition-shadow',
+                        isGroupRow ? 'cursor-default' : 'cursor-grab active:cursor-grabbing',
+                        active ? 'ring-1 ring-white/70' : '',
+                      )}
                       style={{
                         left: (clipStart / duration) * width,
                         width: clipWidth,
-                        background: `linear-gradient(180deg, ${color}e6, ${color}bf)`,
-                        boxShadow: active ? `0 0 0 1px ${color}55, 0 5px 14px rgba(0,0,0,0.28)` : '0 2px 7px rgba(0,0,0,0.2)',
+                        background: `linear-gradient(180deg, ${color}f2 0%, ${color}c8 100%)`,
+                        boxShadow: active ? `0 0 0 1px ${color}55, 0 4px 10px rgba(0,0,0,0.22)` : '0 1px 4px rgba(0,0,0,0.16)',
                       }}
-                      title={`${el.name} · ${clipStart.toFixed(2)}s → ${clipEnd.toFixed(2)}s`}
+                      title={
+                        isGroupRow
+                          ? `${el.name} · group of ${descendants.length} layers · visible ${clipStart.toFixed(2)}s to ${clipEnd.toFixed(2)}s — select a layer inside (Layers panel) to edit its own timing`
+                          : `${el.name} · visible from ${clipStart.toFixed(2)}s to ${clipEnd.toFixed(2)}s`
+                      }
                     >
                       <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-white/20" />
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-black/[0.06]" />
-                      <div className="pointer-events-none absolute inset-y-[7px] left-[4px] w-[2px] rounded-full bg-white/50" />
-                      <div className="pointer-events-none absolute inset-y-[7px] right-[4px] w-[2px] rounded-full bg-white/50" />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-black/[0.07]" />
 
-                      <div className="relative flex h-full items-center gap-1.5 pl-3 pr-3">
+                      <div className="relative flex h-full items-center gap-1.5 pl-2.5 pr-2">
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/95" />
                         <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.35)]">{el.name}</span>
-                        <span className={cn('shrink-0 rounded-[3px] bg-black/15 px-1.5 py-0.5 text-[9px] font-medium tabular-nums text-white/90 transition-opacity', active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>{(clipEnd - clipStart).toFixed(1)}s</span>
+                        {isGroupRow && clipWidth > 170 && (
+                          <span className="shrink-0 rounded-[3px] bg-black/20 px-1.5 py-0.5 text-[9px] font-medium text-white/90">
+                            {descendants.length} layers
+                          </span>
+                        )}
+                        {clipWidth > (isGroupRow ? 270 : 150) && (
+                          <span className="shrink-0 rounded-[3px] bg-black/20 px-1.5 py-0.5 text-[9px] font-medium tabular-nums text-white/90">
+                            {clipStart.toFixed(1)}s → {clipEnd.toFixed(1)}s
+                          </span>
+                        )}
                       </div>
 
-                      {/* trim edges */}
-                      <div
-                        data-clip-handle
-                        onPointerDown={(e) => trimClip(e, el, track, 'left', clipStart, clipEnd)}
-                        className="absolute inset-y-0 left-0 w-[9px] cursor-ew-resize bg-white/0 hover:bg-white/20"
-                        title="Trim start"
-                      />
-                      <div
-                        data-clip-handle
-                        onPointerDown={(e) => trimClip(e, el, track, 'right', clipStart, clipEnd)}
-                        className="absolute inset-y-0 right-0 w-[9px] cursor-ew-resize bg-white/0 hover:bg-white/20"
-                        title="Trim end"
-                      />
-
-                      {track?.keyframes.map((k) => {
-                        const isSel = selectedKeyframe?.keyId === k.id;
-                        return (
-                          <button
-                            key={k.id}
-                            data-kf
-                            onPointerDown={(e) => dragKey(e, track, k.id)}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              select([el.id]);
-                              setSelectedKeyframe({ trackId: track.id, keyId: k.id, elementId: el.id });
-                              setPlayhead(k.time);
-                            }}
+                      {/* trim edges — a group bar is a summary of its layers, so only single-layer bars trim */}
+                      {!isGroupRow && (
+                        <>
+                          <div
+                            data-clip-handle
+                            onPointerDown={(e) => trimClip(e, el, ownTrack, 'left', clipStart, clipEnd)}
                             className={cn(
-                              'absolute bottom-[2px] z-20 h-2 w-2 -translate-x-1/2 rotate-45 border',
-                              isSel ? 'border-white bg-[#0b1220]' : 'border-white/80 bg-[#0b1220]',
+                              'absolute inset-y-0 left-0 w-[8px] cursor-ew-resize transition-colors hover:bg-white/25',
+                              active ? 'bg-white/10' : 'bg-transparent',
                             )}
-                            style={{ left: ((k.time - clipStart) / Math.max(0.01, clipEnd - clipStart)) * clipWidth }}
-                            title={`${k.time.toFixed(2)}s · ${k.easing}`}
-                          />
-                        );
-                      })}
+                            title="Drag to trim the start"
+                          >
+                            <span className="pointer-events-none absolute inset-y-[7px] left-[3px] w-[2px] rounded-full bg-white/75" />
+                          </div>
+                          <div
+                            data-clip-handle
+                            onPointerDown={(e) => trimClip(e, el, ownTrack, 'right', clipStart, clipEnd)}
+                            className={cn(
+                              'absolute inset-y-0 right-0 w-[8px] cursor-ew-resize transition-colors hover:bg-white/25',
+                              active ? 'bg-white/10' : 'bg-transparent',
+                            )}
+                            title="Drag to trim the end"
+                          >
+                            <span className="pointer-events-none absolute inset-y-[7px] right-[3px] w-[2px] rounded-full bg-white/75" />
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
 
-                  {/* lone keyframes for tracks without a span yet */}
-                  {!hasClip && track?.keyframes.map((k) => (
-                    <button
-                      key={k.id}
-                      data-kf
-                      onPointerDown={(e) => dragKey(e, track, k.id)}
-                      className="absolute top-1/2 z-20 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-white/80 bg-[#0b1220]"
-                      style={{ left: (k.time / duration) * width }}
-                      title={`${k.time.toFixed(2)}s`}
-                    />
-                  ))}
+                  {/* Keyframes sit on the lower edge of the clip so they never cover the layer name. */}
+                  {markers.map(({ track, k }) => {
+                    const isSel = selectedKeyframe?.keyId === k.id;
+                    const rawX = hasClip
+                      ? (clipStart / duration) * width + ((k.time - clipStart) / Math.max(0.01, clipEnd - clipStart)) * clipWidth
+                      : (k.time / duration) * width;
+                    const x = Math.min(Math.max(rawX, 5), Math.max(5, width - 5));
+                    return (
+                      <button
+                        key={`${track.id}:${k.id}`}
+                        data-kf
+                        onPointerDown={(e) => dragKey(e, track, k.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          select([track.elementId]);
+                          setSelectedKeyframe({ trackId: track.id, keyId: k.id, elementId: track.elementId });
+                          setPlayhead(k.time);
+                        }}
+                        className={cn(
+                          'absolute z-20 h-[9px] w-[9px] -translate-x-1/2 rotate-45 rounded-[1px] border shadow-[0_1px_2px_rgba(0,0,0,0.3)] transition-transform hover:scale-125',
+                          isSel ? 'border-white bg-accent' : 'border-white bg-[#0b1220]',
+                        )}
+                        style={{ left: x, top: 22.5 }}
+                        title={`Keyframe at ${k.time.toFixed(2)}s · ${k.easing} — click to edit, drag to move`}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             );
           })}
 
+            {rows.length > 0 && (
+              <div
+                className="pointer-events-none absolute bottom-0 top-0 z-10"
+                style={{ left: LABEL_W + (playhead / duration) * width }}
+              >
+                <div className="timeline-playhead h-full" />
+              </div>
+            )}
+          </div>
+
           <div
-            className="sticky left-0 z-20 flex h-7 items-center border-t border-ink-700/60 bg-ink-900 px-2 text-[10px] uppercase tracking-[0.06em] text-muted"
+            className="sticky left-0 z-20 flex h-8 items-center gap-2 whitespace-nowrap border-t border-ink-700/60 bg-ink-900 px-2 text-[10px] text-muted"
             style={{ width: LABEL_W + width }}
             onPointerDown={() => clearSelection()}
           >
-            <Minus className="mr-1 h-2.5 w-2.5" /> Drag clips to retime · trim edges to set when a layer appears / disappears · double-click a lane to add a key
-          </div>
-
-          <div className="pointer-events-none absolute bottom-0 top-0 z-10" style={{ left: LABEL_W + (playhead / duration) * width }}>
-            <div className="timeline-playhead h-full" />
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-4 rounded-[2px] bg-[#5b8cff]" /> Bar = layer on screen
+            </span>
+            <span className="text-ink-600">·</span>
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rotate-45 border border-[#5b6573] bg-white" /> Keyframe (animation point)
+            </span>
+            <span className="text-ink-600">·</span>
+            <span className="flex items-center gap-1">
+              <span className="h-3 w-[2px] rounded-full bg-accent" /> Red line = playhead (current time)
+            </span>
+            <span className="text-ink-600">·</span>
+            <span className="truncate">Drag bar to move · drag its edges to trim · double-click an empty lane to add a keyframe</span>
           </div>
         </div>
       </div>

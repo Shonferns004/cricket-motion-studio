@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { Server as SocketServer } from 'socket.io';
 import { flush, flushRemote, getDB, initStore, mutate, persist, resetDB, storeInfo } from './store';
-import { ping as pingSupabase, pruneEvents, publish, supabaseEnv } from './supabase';
+import { ping as pingDatabase, pruneEvents, publish, remoteConfigured, storageDriver, storageStatus } from './storage';
+import { supabaseEnv } from './supabase';
 import { validateManifest, validateTheme } from '../src/domain/packageSchema';
 import { createBlankCanvas, createTheme, duplicateTheme } from '../src/domain/themes';
 import { applyBall, defaultMatchForTheme, STARTER_MATCHES } from '../src/domain/match';
@@ -59,7 +60,7 @@ const ROOT = path.resolve(__dirname, '..');
 // Hydrate from Supabase when configured, otherwise seed the local JSON store.
 // Top-level await keeps every route below synchronous over the in-memory db.
 await initStore();
-if (supabaseEnv().configured) void pruneEvents();
+if (remoteConfigured()) void pruneEvents();
 
 const app = express();
 const server = http.createServer(app);
@@ -158,15 +159,29 @@ app.get('/api/realtime/config', (_req, res) => {
 });
 
 app.get('/api/supabase/status', async (_req, res) => {
+  const driver = storageDriver();
+  if (driver === 'postgres') {
+    const result = await pingDatabase();
+    const status = storageStatus();
+    return ok(res, {
+      configured: true,
+      connected: result.ok,
+      detail: result.ok ? `${result.detail} · direct PostgreSQL` : result.detail,
+      project: status.target,
+      storage: storeInfo().driver,
+      realtime: false,
+      tables: { records: 'studio_records', events: 'studio_events' },
+    });
+  }
   const env = supabaseEnv();
   if (!env.configured) {
     return ok(res, {
       configured: false,
-      detail: 'Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env to use Supabase.',
+      detail: 'Set DATABASE_URL (direct PostgreSQL) or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (Supabase) in .env.',
       realtime: false,
     });
   }
-  const result = await pingSupabase();
+  const result = await pingDatabase();
   ok(res, {
     configured: true,
     connected: result.ok,
@@ -1164,12 +1179,13 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
 
 server.listen(PORT, HOST, () => {
   const store = storeInfo();
+  const label = store.driver === 'supabase' ? 'Supabase' : store.driver === 'postgres' ? 'PostgreSQL' : 'local JSON';
   console.log(`\n  Cricket Motion Studio API  →  http://${HOST}:${PORT}`);
-  console.log(`  Storage                    →  ${store.driver === 'supabase' ? 'Supabase' : 'local JSON'} · ${store.target}`);
+  console.log(`  Storage                    →  ${label} · ${store.target}`);
   console.log(`  Realtime                   →  ${store.realtime ? `Supabase (${store.eventTable})` : 'Socket.IO'}\n`);
 });
 
-if (supabaseEnv().configured) {
+if (remoteConfigured()) {
   setInterval(() => {
     void pruneEvents();
   }, 60 * 60 * 1000).unref();

@@ -16,7 +16,7 @@ import { applyOneShotOutro, applyPersistentBehavior, graphicBehavior } from '@/d
 import { buildParticleSplash } from '@/domain/components';
 import { nodesToPath, scaleOutline } from '@/domain/shapeNodes';
 import { kf } from '@/domain/scene';
-import { uid } from '@/lib/utils';
+import { getStoredJSON, setStoredJSON, uid } from '@/lib/utils';
 
 const clampNumber = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -52,6 +52,8 @@ export interface EditorState {
   timelineZoom: number;
   expandedTracks: boolean;
   previewRequest: { ids: string[]; nonce: number } | null;
+  /** Simple hides the timeline and motion tooling; pro exposes the full animation workspace. */
+  studioMode: 'simple' | 'pro';
 
   loadTheme: (theme: Theme, graphicKey?: string) => void;
   applyRemoteTheme: (theme: Theme) => void;
@@ -128,6 +130,7 @@ export interface EditorState {
   toggleGrid: () => void;
   toggleSafeAreas: () => void;
   setTimelineZoom: (zoom: number) => void;
+  setStudioMode: (mode: 'simple' | 'pro') => void;
 }
 
 export function activeGraphicOf(theme: Theme | null, key: string): Graphic | null {
@@ -369,6 +372,7 @@ export const useEditor = create<EditorState>((set, get) => {
     keyframeClipboard: null,
     timelineZoom: 1,
     expandedTracks: false,
+    studioMode: getStoredJSON<'simple' | 'pro'>('cms:studio-mode', 'simple'),
 
     loadTheme: (theme, graphicKey) => {
       const activeKey = graphicKey ?? theme.graphics[0]?.key ?? 'scoreboard';
@@ -1310,6 +1314,10 @@ export const useEditor = create<EditorState>((set, get) => {
     toggleGrid: () => set((s) => ({ showGrid: !s.showGrid })),
     toggleSafeAreas: () => set((s) => ({ showSafeAreas: !s.showSafeAreas })),
     setTimelineZoom: (zoom) => set({ timelineZoom: Math.min(4, Math.max(0.25, zoom)) }),
+    setStudioMode: (mode) => {
+      setStoredJSON('cms:studio-mode', mode);
+      set({ studioMode: mode });
+    },
   };
 });
 

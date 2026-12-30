@@ -10,6 +10,7 @@ import { AuthProvider } from '@/lib/auth';
 import { AuthGate } from '@/components/AuthGate';
 
 const DashboardPage = lazy(() => import('@/pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
+const TemplatesPage = lazy(() => import('@/pages/Templates').then((m) => ({ default: m.TemplatesPage })));
 const ThemesPage = lazy(() => import('@/pages/Themes').then((m) => ({ default: m.ThemesPage })));
 const StudioPage = lazy(() => import('@/pages/Studio').then((m) => ({ default: m.StudioPage })));
 const AnimationPage = lazy(() => import('@/pages/AnimationStudio').then((m) => ({ default: m.AnimationPage })));
@@ -54,6 +55,7 @@ export default function App() {
             <Routes>
               <Route element={<AuthGate><AppShell /></AuthGate>}>
                 <Route index element={<DashboardPage />} />
+                <Route path="templates" element={<TemplatesPage />} />
                 <Route path="themes" element={<ThemesPage />} />
                 <Route path="studio" element={<StudioPage />} />
                 <Route path="studio/:themeId" element={<StudioPage />} />

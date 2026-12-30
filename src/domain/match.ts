@@ -427,6 +427,8 @@ export function buildMatchView(match: MatchState): MatchView {
     },
     partnership: { runs: current.partnershipRuns, balls: current.partnershipBalls },
     recentBalls: current.recentBalls,
+    // Alias of recentBalls for the `this-over` chips element, which reads `thisOver`.
+    thisOver: current.recentBalls,
     featured: {
       name: featured?.name ?? '—',
       short: featured?.shortName ?? '—',

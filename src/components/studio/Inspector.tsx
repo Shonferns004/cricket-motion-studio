@@ -113,7 +113,6 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
   const pasteStyle = useEditor((s) => s.pasteStyle);
   const copyKeyframes = useEditor((s) => s.copyKeyframes);
   const pasteKeyframes = useEditor((s) => s.pasteKeyframes);
-  const setThemeMeta = useEditor((s) => s.setThemeMeta);
   const setFonts = useEditor((s) => s.setFonts);
   const setPaletteColor = useEditor((s) => s.setPaletteColor);
   const playhead = useEditor((s) => s.playhead);
@@ -292,7 +291,6 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
             <ThemeInspector
               theme={t}
               graphic={graphic}
-              onThemeMeta={setThemeMeta}
               onFonts={setFonts}
               onPalette={setPaletteColor}
               onGraphicDuration={setGraphicDuration}
@@ -980,7 +978,6 @@ export function Inspector({ theme, graphicKey }: { theme: Theme; graphicKey: str
 function ThemeInspector({
   theme,
   graphic,
-  onThemeMeta,
   onFonts,
   onPalette,
   onGraphicDuration,
@@ -993,7 +990,6 @@ function ThemeInspector({
 }: {
   theme: Theme;
   graphic?: Graphic;
-  onThemeMeta: (patch: Partial<Theme>) => void;
   onFonts: (patch: Partial<Theme['fonts']>) => void;
   onPalette: (key: keyof Theme['palette'], color: string) => void;
   onGraphicDuration: (n: number) => void;
@@ -1031,27 +1027,6 @@ function ThemeInspector({
 
   return (
     <div>
-      <div className="border-b border-ink-700/70 px-3 py-2.5">
-        <p className="text-[12px] font-medium text-paper">Theme identity</p>
-        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">Editing these tokens recolours every graphic that uses them.</p>
-      </div>
-      <Section title="Metadata">
-        <div className="space-y-2">
-          <Field label="Name"><Input value={theme.name} onChange={(e) => onThemeMeta({ name: e.target.value })} /></Field>
-          <Field label="Tagline"><Input value={theme.tagline} onChange={(e) => onThemeMeta({ tagline: e.target.value })} /></Field>
-          <Field label="Description"><Textarea value={theme.description} onChange={(e) => onThemeMeta({ description: e.target.value })} className="min-h-[80px] text-[12px]" /></Field>
-          <div className="grid grid-cols-2 gap-1.5">
-            <Field label="Author"><Input value={theme.author} onChange={(e) => onThemeMeta({ author: e.target.value })} /></Field>
-            <Field label="Version"><Input value={theme.version} onChange={(e) => onThemeMeta({ version: e.target.value })} className="font-mono" /></Field>
-            <Field label="License" className="col-span-2">
-              <Select value={theme.license} onChange={(e) => onThemeMeta({ license: e.target.value as Theme['license'] })}>
-                {['CC-BY-4.0', 'Commercial', 'Extended Commercial'].map((l) => <option key={l}>{l}</option>)}
-              </Select>
-            </Field>
-            <Field label="Price" className="col-span-2"><NumberField value={theme.price} min={0} onChange={(v) => onThemeMeta({ price: v })} suffix="$" /></Field>
-          </div>
-        </div>
-      </Section>
       <Section title="Palette">
         <div className="space-y-1.5">
           {(Object.keys(theme.palette) as Array<keyof Theme['palette']>).map((key) => (
